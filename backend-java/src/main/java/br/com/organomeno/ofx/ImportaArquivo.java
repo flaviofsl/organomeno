@@ -29,8 +29,8 @@ public class ImportaArquivo {
     {
         try {
         ImportaArquivo fileImportRN = new ImportaArquivo();
-        FileInputStream stream = new FileInputStream("/home/flavios/Documentos/projetos/integrador-financeiro/src/main/java/integrador/nubank-2022-07.ofx");
-        fileImportRN.importarCartaoCredito(stream, new Date());
+        FileInputStream stream = new FileInputStream("C://Users//caiocardoso//Documents/nubank-2023-09.ofx");
+        fileImportRN.importarExtratoBancario(stream);
         }catch (Exception e)
         {
             e.printStackTrace();
