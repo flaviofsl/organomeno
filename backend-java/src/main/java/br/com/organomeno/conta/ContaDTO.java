@@ -2,6 +2,10 @@ package br.com.organomeno.conta;
 
 public class ContaDTO {
 
+    private String nomeMembroResponsavel;
+    public String getNomeMembroResponsavel() { return nomeMembroResponsavel; }
+    public void setNomeMembroResponsavel(String nomeMembroResponsavel) { this.nomeMembroResponsavel = nomeMembroResponsavel; }
+
     private Long id;
     private Long idGrupoFamiliar;
     private Long idMembroResponsavel;

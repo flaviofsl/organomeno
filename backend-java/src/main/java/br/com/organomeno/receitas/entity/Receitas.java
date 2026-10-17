@@ -9,7 +9,7 @@ import lombok.*;
 import java.util.Date;
 
 @Entity
-@Table(name = "RECEITAS", schema = "dbo")
+@Table(name = "RECEITAS")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // JPA needs a no-arg constructor (protected is ok)

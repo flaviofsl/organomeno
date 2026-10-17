@@ -1,3 +1,4 @@
+import { pode } from '../lib/access';
 import React, { useState } from 'react';
 import { 
   Users, 
@@ -87,13 +88,13 @@ export function PeopleEntities({ onNavigate }: PeopleEntitiesProps) {
           <h2 className="text-4xl font-display font-black text-slate-900 tracking-tight">Pessoas</h2>
           <p className="text-slate-500 mt-1">Gerencie pessoas físicas, jurídicas e seus vínculos de dependência.</p>
         </div>
-        <button 
+        {pode('pessoas:escrever') && <button
           onClick={() => setIsRegistering(true)}
           className="flex items-center gap-2 bg-slate-900 text-white px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-slate-800 transition-all shadow-xl active:scale-95"
         >
           <Plus size={18} strokeWidth={3} />
           <span>Cadastrar Pessoa</span>
-        </button>
+        </button>}
       </div>
 
       <div className="space-y-6">
@@ -155,13 +156,13 @@ export function PeopleEntities({ onNavigate }: PeopleEntitiesProps) {
                         >
                           <Eye size={18} />
                         </button>
-                        <button 
+                        {pode('pessoas:escrever') && <button
                           onClick={() => setAddingDependency(person)}
                           className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all"
                           title="Adicionar Vínculo"
                         >
                           <UserPlus size={18} />
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
@@ -316,13 +317,13 @@ export function PeopleEntities({ onNavigate }: PeopleEntitiesProps) {
                 >
                   Cancelar
                 </button>
-                <button 
+                {pode('pessoas:escrever') && <button
                   type="submit"
                   className="flex-[2] bg-slate-900 hover:bg-slate-800 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-xl active:scale-95 uppercase tracking-widest text-xs"
                 >
                   <Save size={18} />
                   <span>Salvar Pessoa</span>
-                </button>
+                </button>}
               </div>
             </form>
           </div>
@@ -427,13 +428,13 @@ export function PeopleEntities({ onNavigate }: PeopleEntitiesProps) {
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">NÍVEL DE DEPENDÊNCIA (1-5)</label>
                 <input name="nivel" type="number" min="1" max="5" defaultValue="1" className="w-full bg-slate-50 border-2 border-transparent rounded-xl py-3 px-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-all" />
               </div>
-              <button 
+              {pode('pessoas:escrever') && <button
                 type="submit"
                 className="w-full bg-slate-900 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-xl active:scale-95 uppercase tracking-widest text-xs"
               >
                 <Plus size={18} />
                 <span>Adicionar Vínculo</span>
-              </button>
+              </button>}
             </form>
           </div>
         </div>

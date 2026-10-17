@@ -55,6 +55,7 @@ public final class ContaMapper {
         }
         if (conta.getMembroResponsavel() != null) {
             dto.setIdMembroResponsavel(conta.getMembroResponsavel().getId());
+            dto.setNomeMembroResponsavel(conta.getMembroResponsavel().getNome());
         }
         if (conta.getSaldoInicial() != null) {
             dto.setSaldoInicial(conta.getSaldoInicial().toString());

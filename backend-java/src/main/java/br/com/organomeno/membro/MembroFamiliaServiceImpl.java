@@ -14,20 +14,23 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 public class MembroFamiliaServiceImpl implements MembroFamiliaService {
 
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
     @Inject MembroFamiliaRepository membroFamiliaRepository;
     @Inject GrupoFamiliarRepository grupoFamiliarRepository;
     @Inject UsuarioRepository usuarioRepository;
 
     @Override
+    @Transactional
     public List<MembroFamiliaDTO> listarPorGrupo(Long idGrupoFamiliar) {
+        validarGrupo(idGrupoFamiliar);
         return membroFamiliaRepository.findByGrupo(idGrupoFamiliar).stream()
                 .map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
+    @Transactional
     public MembroFamiliaDTO buscarPorId(Long id) {
-        MembroFamilia m = membroFamiliaRepository.findById(id);
-        if (m == null) throw new IllegalArgumentException("Membro não encontrado: " + id);
+        MembroFamilia m = membroDoGrupo(id);
         return toDTO(m);
     }
 
@@ -45,8 +48,7 @@ public class MembroFamiliaServiceImpl implements MembroFamiliaService {
     @Override
     @Transactional
     public MembroFamiliaDTO atualizar(Long id, MembroFamiliaDTO dto) {
-        MembroFamilia m = membroFamiliaRepository.findById(id);
-        if (m == null) throw new IllegalArgumentException("Membro não encontrado: " + id);
+        MembroFamilia m = membroDoGrupo(id);
         validar(dto);
         preencher(m, dto);
         membroFamiliaRepository.persist(m);
@@ -57,8 +59,7 @@ public class MembroFamiliaServiceImpl implements MembroFamiliaService {
     @Override
     @Transactional
     public void desativar(Long id) {
-        MembroFamilia m = membroFamiliaRepository.findById(id);
-        if (m == null) throw new IllegalArgumentException("Membro não encontrado: " + id);
+        MembroFamilia m = membroDoGrupo(id);
         m.setAtivo(false);
         membroFamiliaRepository.persist(m);
     }
@@ -66,6 +67,8 @@ public class MembroFamiliaServiceImpl implements MembroFamiliaService {
     // ── helpers ──────────────────────────────────────────────────────────────
 
     private void validar(MembroFamiliaDTO dto) {
+        if (dto == null) throw new IllegalArgumentException("Informe os dados do membro.");
+        validarGrupo(dto.getIdGrupoFamiliar());
         if (dto.getNome() == null || dto.getNome().isBlank())
             throw new IllegalArgumentException("Nome do membro é obrigatório.");
         if (dto.getIdGrupoFamiliar() == null)
@@ -79,6 +82,8 @@ public class MembroFamiliaServiceImpl implements MembroFamiliaService {
 
         if (dto.getIdUsuario() != null) {
             Usuario usuario = usuarioRepository.findById(dto.getIdUsuario());
+            if (usuario == null || !acesso.grupoId().equals(usuario.getGrupoFamiliar().getId()))
+                throw new IllegalArgumentException("Usuário não pertence ao grupo familiar da sessão.");
             m.setUsuario(usuario);
         }
 
@@ -91,6 +96,16 @@ public class MembroFamiliaServiceImpl implements MembroFamiliaService {
         m.setCpf(dto.getCpf());
         m.setCnpj(dto.getCnpj());
         m.setAtivo(dto.getAtivo() != null ? dto.getAtivo() : true);
+    }
+
+    private void validarGrupo(Long idGrupo) {
+        if (idGrupo != null && !idGrupo.equals(acesso.grupoId()))
+            throw new jakarta.ws.rs.ForbiddenException("O membro deve pertencer ao grupo familiar da sessão.");
+    }
+
+    private MembroFamilia membroDoGrupo(Long id) {
+        return membroFamiliaRepository.find("id = ?1 and grupoFamiliar.id = ?2", id, acesso.grupoId())
+                .firstResultOptional().orElseThrow(() -> new jakarta.ws.rs.NotFoundException("Membro não encontrado."));
     }
 
     private MembroFamiliaDTO toDTO(MembroFamilia m) {

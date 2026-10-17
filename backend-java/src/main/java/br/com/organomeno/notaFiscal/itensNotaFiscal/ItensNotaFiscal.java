@@ -6,7 +6,7 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "ITENS_NOTA_FISCAL", schema = "dbo")
+@Table(name = "ITENS_NOTA_FISCAL")
 public class ItensNotaFiscal extends PanacheEntityBase {
 
     @Id

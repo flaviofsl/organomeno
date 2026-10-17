@@ -39,6 +39,8 @@ public class OfxRest {
         } catch (OFXParseException e) {
             LOG.error("Erro ao processar arquivo OFX", e);
             return Response.status(Response.Status.BAD_REQUEST).entity("Erro ao processar arquivo OFX: " + e.getMessage()).build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             LOG.error("Erro inesperado ao processar preview OFX", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
@@ -60,6 +62,8 @@ public class OfxRest {
         } catch (OFXParseException e) {
             LOG.error("Erro ao importar arquivo OFX", e);
             return Response.status(Response.Status.BAD_REQUEST).entity("Erro ao importar arquivo OFX: " + e.getMessage()).build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             LOG.error("Erro inesperado ao importar OFX", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
@@ -74,6 +78,8 @@ public class OfxRest {
     public Response listarArquivosImportados() {
         try {
             return Response.ok(arquivoOfxService.listarArquivosImportados()).build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             LOG.error("Erro ao listar arquivos importados", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
@@ -93,6 +99,8 @@ public class OfxRest {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity("Arquivo não encontrado: " + e.getMessage())
                     .build();
+        } catch (WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             LOG.error("Erro ao buscar detalhes do arquivo", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)

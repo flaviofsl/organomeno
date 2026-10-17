@@ -6,7 +6,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "ENDERECOS", schema = "dbo")
+@Table(name = "ENDERECOS")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // JPA needs a no-arg constructor (protected is ok)

@@ -1,3 +1,4 @@
+import { podeAcessarTela } from '../lib/access';
 import React, { useState, useEffect } from 'react';
 import { 
   Users, 
@@ -9,19 +10,24 @@ import {
   Home,
   ShieldCheck,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Edit2,
+  UserX
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 
-import { Screen } from '../types';
-import { listarMembros, DEFAULT_FAMILY_GROUP_ID, MembroFamilia } from '../lib/api';
+import { NavigateFn } from '../types';
+import { listarMembros, grupoFamiliarAtual, MembroFamilia, deletarMembro } from '../lib/api';
 
 interface FamilyHubProps {
-  onNavigate: (screen: Screen) => void;
+  onNavigate: NavigateFn;
 }
 
 export function FamilyHub({ onNavigate }: FamilyHubProps) {
   const [members, setMembers] = useState<MembroFamilia[]>([]);
+  const [deactivatingId, setDeactivatingId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,9 +35,9 @@ export function FamilyHub({ onNavigate }: FamilyHubProps) {
     let cancelled = false;
     async function loadMembers() {
       try {
-        const data = await listarMembros(DEFAULT_FAMILY_GROUP_ID);
+        const data = await listarMembros(grupoFamiliarAtual());
         if (!cancelled) {
-          setMembers(data);
+          setMembers(data.filter(member => member.ativo !== false));
           setLoading(false);
         }
       } catch (err) {
@@ -46,6 +52,18 @@ export function FamilyHub({ onNavigate }: FamilyHubProps) {
       cancelled = true;
     };
   }, []);
+
+  async function deactivate(member: MembroFamilia) {
+    if (member.id == null || deactivatingId != null) return;
+    if (!window.confirm(`Desativar ${member.nome}? O membro deixará de aparecer entre os ativos. Seu histórico será preservado.`)) return;
+    setDeactivatingId(member.id); setActionError(null); setNotice(null);
+    try {
+      await deletarMembro(member.id);
+      setMembers(current => current.filter(item => item.id !== member.id));
+      setNotice(`${member.nome} foi desativado com sucesso.`);
+    } catch (err) { setActionError(err instanceof Error ? err.message : 'Não foi possível desativar o membro.'); }
+    finally { setDeactivatingId(null); }
+  }
 
   if (loading) {
     return (
@@ -77,6 +95,8 @@ export function FamilyHub({ onNavigate }: FamilyHubProps) {
 
   return (
     <div className="space-y-6">
+      {actionError && <p role="alert" className="p-4 bg-rose-50 text-rose-600 rounded-xl font-bold text-sm">{actionError}</p>}
+      {notice && <p role="status" className="p-4 bg-emerald-50 text-emerald-700 rounded-xl font-bold text-sm">{notice}</p>}
       <div className="flex justify-between items-end">
         <div>
           <p className="text-slate-400 font-bold uppercase tracking-wider text-[11px] mb-1">Domestic Harmony</p>
@@ -101,7 +121,8 @@ export function FamilyHub({ onNavigate }: FamilyHubProps) {
               
               return (
                 <div 
-                  key={member.id} 
+                  key={member.id}
+                  data-testid={`family-member-${member.id}`}
                   onClick={() => onNavigate(isProvider ? 'providers' : 'dependents')}
                   className="harmony-card group hover:scale-[1.02] transition-transform cursor-pointer"
                 >
@@ -146,11 +167,21 @@ export function FamilyHub({ onNavigate }: FamilyHubProps) {
                       </div>
                     </div>
                   </div>
+                  {member.id != null && podeAcessarTela('add_family_member') && <div className="flex justify-end gap-2 px-5 py-3 border-t border-border-subtle">
+                    <button type="button" aria-label={`Editar ${member.nome}`} disabled={deactivatingId != null}
+                      onClick={event => { event.stopPropagation(); onNavigate('add_family_member', { id: String(member.id) }); }}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-blue-600 hover:bg-blue-50 rounded-lg disabled:opacity-50"><Edit2 size={16} />Editar</button>
+                    <button type="button" aria-label={`Desativar ${member.nome}`} disabled={deactivatingId != null}
+                      onClick={event => { event.stopPropagation(); void deactivate(member); }}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg disabled:opacity-50">
+                      {deactivatingId === member.id ? <Loader2 size={16} className="animate-spin" /> : <UserX size={16} />}{deactivatingId === member.id ? 'Desativando...' : 'Desativar'}
+                    </button>
+                  </div>}
                 </div>
               );
             })}
 
-            <button 
+            {podeAcessarTela('add_family_member') && <button
               onClick={() => onNavigate('add_family_member')}
               className="harmony-card border-dashed border-2 flex flex-col items-center justify-center p-8 gap-3 text-slate-400 hover:text-brand-blue hover:bg-slate-50 transition-all text-left w-full"
             >
@@ -158,7 +189,7 @@ export function FamilyHub({ onNavigate }: FamilyHubProps) {
                 <Users size={24} />
               </div>
               <p className="font-bold text-sm tracking-tight">Add Family Member</p>
-            </button>
+            </button>}
           </div>
 
           <div className="harmony-card p-6">

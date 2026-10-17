@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Screen } from '../types';
-import { listarMembros, DEFAULT_FAMILY_GROUP_ID, MembroFamilia } from '../lib/api';
+import { listarMembros, grupoFamiliarAtual, MembroFamilia } from '../lib/api';
 
 interface FamilyStructureProps {
   onNavigate: (screen: Screen) => void;
@@ -42,7 +42,7 @@ export function FamilyStructure({ onNavigate }: FamilyStructureProps) {
     let cancelled = false;
     async function loadMembers() {
       try {
-        const data = await listarMembros(DEFAULT_FAMILY_GROUP_ID);
+        const data = await listarMembros(grupoFamiliarAtual());
         if (!cancelled) {
           setMembers(data);
           setLoading(false);

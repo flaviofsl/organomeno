@@ -1,3 +1,4 @@
+import { pode } from '../lib/access';
 import React, { useState } from 'react';
 import { 
   Bell, 
@@ -48,6 +49,7 @@ export function NotificationSettings({ onNavigate }: NotificationSettingsProps) 
   const Toggle = ({ enabled, onChange }: { enabled: boolean, onChange: (v: boolean) => void }) => (
     <button 
       type="button"
+      disabled={!pode('configuracoes:escrever')}
       onClick={() => onChange(!enabled)}
       className={cn(
         "w-12 h-6 rounded-full transition-all relative",
@@ -198,7 +200,7 @@ export function NotificationSettings({ onNavigate }: NotificationSettingsProps) 
             </div>
 
             <div className="pt-8 border-t border-slate-50">
-              <button 
+              {pode('configuracoes:escrever') && <button
                 onClick={handleSave}
                 disabled={isSaving}
                 className={cn(
@@ -219,7 +221,7 @@ export function NotificationSettings({ onNavigate }: NotificationSettingsProps) 
                     <span>Salvar Configurações</span>
                   </>
                 )}
-              </button>
+              </button>}
             </div>
           </div>
         </div>

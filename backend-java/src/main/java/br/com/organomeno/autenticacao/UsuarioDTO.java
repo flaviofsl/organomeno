@@ -4,6 +4,15 @@ import java.time.LocalDateTime;
 
 public class UsuarioDTO {
 
+    private Long idPerfil;
+    private String nomePerfil;
+    private java.util.Set<String> permissoes = java.util.Set.of();
+    public Long getIdPerfil() { return idPerfil; }
+    public void setIdPerfil(Long idPerfil) { this.idPerfil = idPerfil; }
+    public String getNomePerfil() { return nomePerfil; }
+    public void setNomePerfil(String nomePerfil) { this.nomePerfil = nomePerfil; }
+    public java.util.Set<String> getPermissoes() { return permissoes; }
+    public void setPermissoes(java.util.Set<String> permissoes) { this.permissoes = permissoes; }
     private Long id;
     private Long idGrupoFamiliar;
     private String nomeGrupoFamiliar;

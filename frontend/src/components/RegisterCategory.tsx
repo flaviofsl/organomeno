@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Screen } from '../types';
-import { criarCategoria, atualizarCategoria, buscarCategoriaPorId } from '../lib/api';
+import { criarCategoria, atualizarCategoria, buscarCategoriaPorId, listarCategorias, Categoria } from '../lib/api';
 
 interface RegisterCategoryProps {
   onNavigate: (screen: Screen) => void;
@@ -62,40 +62,45 @@ export function RegisterCategory({ onNavigate, categoriaId }: RegisterCategoryPr
   const [formData, setFormData] = useState({
     name: '',
     description: '',
-    type: 'expense' as 'expense' | 'income',
+    type: 'expense' as 'expense' | 'income' | 'both',
     parentCategory: '',
     icon: 'house',
-    color: 'blue'
+    color: 'blue',
+    ativa: true
   });
-  const [loading, setLoading] = useState(false);
+  const [categories, setCategories] = useState<Categoria[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!categoriaId) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    Promise.all([listarCategorias(), categoriaId ? buscarCategoriaPorId(categoriaId) : Promise.resolve(null)])
+      .then(([list, cat]) => {
+        if (cancelled) return;
+        setCategories(list);
+        if (cat) setFormData({ name: cat.nome, description: cat.descricao || '',
+          type: cat.tipo === 'RECEITA' ? 'income' : cat.tipo === 'AMBOS' ? 'both' : 'expense',
+          parentCategory: cat.idCategoriaPai == null ? '' : String(cat.idCategoriaPai),
+          icon: cat.icone || 'house', color: cat.cor || 'blue', ativa: cat.ativa !== false });
+      }).catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Erro ao carregar categoria.'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [categoriaId]);
 
-    async function loadCategory() {
-      setLoading(true);
-      setError(null);
-      try {
-        const cat = await buscarCategoriaPorId(categoriaId);
-        setFormData({
-          name: cat.nome,
-          description: cat.descricao || '',
-          type: cat.tipo === 'RECEITA' ? 'income' : 'expense',
-          parentCategory: '',
-          icon: cat.icone || 'house',
-          color: cat.cor || 'blue'
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Erro ao carregar categoria.');
-      } finally {
-        setLoading(false);
+  const blockedParents = new Set<number>(categoriaId == null ? [] : [categoriaId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const cat of categories) {
+      if (cat.idCategoriaPai != null && blockedParents.has(cat.idCategoriaPai) && !blockedParents.has(cat.id)) {
+        blockedParents.add(cat.id); changed = true;
       }
     }
-
-    loadCategory();
-  }, [categoriaId]);
+  }
+  const parentOptions = categories.filter(cat => !blockedParents.has(cat.id));
 
   const selectedColor = COLORS.find(c => c.id === formData.color) || COLORS[0];
   const SelectedIcon = ICONS.find(i => i.id === formData.icon)?.icon || Home;
@@ -109,10 +114,11 @@ export function RegisterCategory({ onNavigate, categoriaId }: RegisterCategoryPr
     try {
       const payload = {
         nome: formData.name,
-        tipo: formData.type === 'income' ? 'RECEITA' : 'DESPESA' as 'RECEITA' | 'DESPESA',
+        tipo: (formData.type === 'income' ? 'RECEITA' : formData.type === 'both' ? 'AMBOS' : 'DESPESA') as 'RECEITA' | 'DESPESA' | 'AMBOS',
+        idCategoriaPai: formData.parentCategory ? Number(formData.parentCategory) : null,
         icone: formData.icon,
         cor: formData.color,
-        ativa: true,
+        ativa: formData.ativa,
         descricao: formData.description
       };
 
@@ -176,11 +182,12 @@ export function RegisterCategory({ onNavigate, categoriaId }: RegisterCategoryPr
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Name */}
                 <div className="space-y-2 md:col-span-2">
-                  <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest ml-1">NOME DA CATEGORIA</label>
+                  <label htmlFor="category-name" className="text-[11px] font-black text-slate-400 uppercase tracking-widest ml-1">NOME DA CATEGORIA</label>
                   <div className="relative group">
                     <Tag className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors" size={18} />
                     <input 
                       type="text" 
+                      id="category-name"
                       placeholder="Ex: Supermercado, Aluguel, Lazer..."
                       required
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl py-4 pl-12 pr-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 focus:ring-0 outline-none transition-all placeholder:text-slate-300"
@@ -193,7 +200,7 @@ export function RegisterCategory({ onNavigate, categoriaId }: RegisterCategoryPr
                 {/* Type */}
                 <div className="space-y-2">
                   <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest ml-1">TIPO</label>
-                  <div className="grid grid-cols-2 gap-2 p-1 bg-slate-50 border border-slate-200 rounded-xl">
+                  <div className="grid grid-cols-3 gap-2 p-1 bg-slate-50 border border-slate-200 rounded-xl">
                     <button 
                       type="button"
                       onClick={() => setFormData({ ...formData, type: 'expense' })}
@@ -214,23 +221,24 @@ export function RegisterCategory({ onNavigate, categoriaId }: RegisterCategoryPr
                     >
                       Receita
                     </button>
+                    <button type="button" onClick={() => setFormData({ ...formData, type: 'both' })} className={cn('py-2.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all', formData.type === 'both' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400')}>Ambos</button>
                   </div>
                 </div>
 
                 {/* Sub-category of */}
                 <div className="space-y-2">
-                  <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest ml-1">CATEGORIA PAI (OPCIONAL)</label>
+                  <label htmlFor="category-parent" className="text-[11px] font-black text-slate-400 uppercase tracking-widest ml-1">CATEGORIA PAI (OPCIONAL)</label>
                   <div className="relative group">
                     <LayoutGrid className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors" size={18} />
-                    <select 
+                    <select
+                      id="category-parent"
+                      disabled={saving}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl py-4 pl-12 pr-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 outline-none appearance-none transition-all cursor-pointer"
                       value={formData.parentCategory}
                       onChange={(e) => setFormData({ ...formData, parentCategory: e.target.value })}
                     >
                       <option value="">Nenhuma (Categoria Principal)</option>
-                      <option value="housing">Habitação</option>
-                      <option value="food">Alimentação</option>
-                      <option value="transportation">Transporte</option>
+                      {parentOptions.map(cat => <option key={cat.id} value={cat.id}>{cat.nome}</option>)}
                     </select>
                   </div>
                 </div>

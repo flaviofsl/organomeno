@@ -2,6 +2,13 @@ package br.com.organomeno.categoria;
 
 public class CategoriaDTO {
 
+    private Long idCategoriaPai;
+    private String nomeCategoriaPai;
+    public Long getIdCategoriaPai() { return idCategoriaPai; }
+    public void setIdCategoriaPai(Long idCategoriaPai) { this.idCategoriaPai = idCategoriaPai; }
+    public String getNomeCategoriaPai() { return nomeCategoriaPai; }
+    public void setNomeCategoriaPai(String nomeCategoriaPai) { this.nomeCategoriaPai = nomeCategoriaPai; }
+
     private Long id;
     private Long idGrupoFamiliar;
     private String nome;

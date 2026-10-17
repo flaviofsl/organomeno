@@ -5,7 +5,7 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "ARQUIVO_OFX_TRANSACOES")
+@Table(name = "ARQUIVO_OFX_TRANSACOES", uniqueConstraints = @UniqueConstraint(name = "UK_OFX_CONTA_CHAVE", columnNames = {"ID_CONTA_ORIGEM", "CHAVE_TRANSACAO"}))
 public class ArquivoOfxTransacao extends PanacheEntityBase {
 
     @Id
@@ -27,6 +27,14 @@ public class ArquivoOfxTransacao extends PanacheEntityBase {
 
     @Column(name = "TIPO_TRANSACAO", nullable = false)
     private String tipoTransacao; // RECEITA ou DESPESA
+
+    // Historical rows remain nullable because previous imports may contain duplicates.
+    @Column(name = "ID_CONTA_ORIGEM")
+    private Long contaOrigem;
+    @Column(name = "CHAVE_TRANSACAO", length = 64)
+    private String chaveTransacao;
+    public void setContaOrigem(Long id) { this.contaOrigem = id; }
+    public void setChaveTransacao(String chave) { this.chaveTransacao = chave; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

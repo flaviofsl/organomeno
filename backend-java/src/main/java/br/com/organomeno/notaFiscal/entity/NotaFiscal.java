@@ -10,7 +10,7 @@ import java.util.Date;
 import java.util.List;
 
 @Entity
-@Table(name = "NOTA_FISCAL", schema = "dbo")
+@Table(name = "NOTA_FISCAL")
 public class NotaFiscal extends PanacheEntityBase {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

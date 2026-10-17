@@ -11,8 +11,12 @@ import java.util.Date;
 
 public final class LivroMovimentacaoMapper {
 
-    private static final SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
-    private static final SimpleDateFormat dateTimeFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+    private static SimpleDateFormat dateFormat() {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
+        format.setLenient(false);
+        return format;
+    }
+    private static SimpleDateFormat dateTimeFormat() { return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss"); }
 
     private LivroMovimentacaoMapper() {
     }
@@ -41,7 +45,7 @@ public final class LivroMovimentacaoMapper {
 
         if (dto.getDataMovimentacao() != null && !dto.getDataMovimentacao().isBlank()) {
             try {
-                movimentacao.setDataMovimentacao(dateFormat.parse(dto.getDataMovimentacao()));
+                movimentacao.setDataMovimentacao(dateFormat().parse(dto.getDataMovimentacao()));
             } catch (Exception e) {
                 throw new IllegalArgumentException("Data de movimentação inválida. Use o formato yyyy-MM-dd.");
             }
@@ -73,6 +77,10 @@ public final class LivroMovimentacaoMapper {
     public static LivroMovimentacaoDTO toDTO(LivroMovimentacao movimentacao) {
         LivroMovimentacaoDTO dto = new LivroMovimentacaoDTO();
         dto.setId(movimentacao.getId());
+        if (movimentacao.getUsuarioCriador() != null) {
+            dto.setIdUsuarioCriador(movimentacao.getUsuarioCriador().getId());
+            dto.setNomeUsuarioCriador(movimentacao.getUsuarioCriador().getNome());
+        }
 
         if (movimentacao.getGrupoFamiliar() != null) {
             dto.setIdGrupoFamiliar(movimentacao.getGrupoFamiliar().getId());
@@ -90,7 +98,7 @@ public final class LivroMovimentacaoMapper {
         }
 
         if (movimentacao.getDataMovimentacao() != null) {
-            dto.setDataMovimentacao(dateFormat.format(movimentacao.getDataMovimentacao()));
+            dto.setDataMovimentacao(dateFormat().format(movimentacao.getDataMovimentacao()));
         }
 
         if (movimentacao.getValor() != null) {
@@ -102,7 +110,7 @@ public final class LivroMovimentacaoMapper {
         dto.setTipoMovimentacao(movimentacao.getTipoMovimentacao());
 
         if (movimentacao.getDataCadastro() != null) {
-            dto.setDataCadastro(dateTimeFormat.format(movimentacao.getDataCadastro()));
+            dto.setDataCadastro(dateTimeFormat().format(movimentacao.getDataCadastro()));
         }
 
         return dto;

@@ -19,7 +19,7 @@ import {
   listarMembros, 
   atualizarMembro, 
   MembroFamilia, 
-  DEFAULT_FAMILY_GROUP_ID 
+  grupoFamiliarAtual
 } from '../lib/api';
 
 interface DependentsProps {
@@ -42,7 +42,7 @@ export function Dependents({ onNavigate }: DependentsProps) {
       setLoading(true);
       setError(null);
       try {
-        const loadedMembers = await listarMembros(DEFAULT_FAMILY_GROUP_ID);
+        const loadedMembers = await listarMembros(grupoFamiliarAtual());
         if (!cancelled) {
           setMembers(loadedMembers);
           

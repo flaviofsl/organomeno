@@ -20,6 +20,17 @@ public class MembroFamiliaRest {
         return Response.ok(membroFamiliaService.listarPorGrupo(idGrupo)).build();
     }
 
+    public record OpcaoConta(Long id, String nome) {}
+
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+
+    @GET
+    @Path("/opcoes-contas")
+    public java.util.List<OpcaoConta> opcoesContas() {
+        return membroFamiliaService.listarPorGrupo(acesso.grupoId()).stream()
+                .map(membro -> new OpcaoConta(membro.getId(), membro.getNome())).toList();
+    }
+
     @GET
     @Path("/{id}")
     public Response buscarPorId(@PathParam("id") Long id) {

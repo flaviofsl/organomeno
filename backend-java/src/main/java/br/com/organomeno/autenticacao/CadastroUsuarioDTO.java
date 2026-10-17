@@ -5,6 +5,10 @@ package br.com.organomeno.autenticacao;
  */
 public class CadastroUsuarioDTO {
 
+    private Long idPerfil;
+    public Long getIdPerfil() { return idPerfil; }
+    public void setIdPerfil(Long idPerfil) { this.idPerfil = idPerfil; }
+
     private String nome;
     private String email;
     private String senha;

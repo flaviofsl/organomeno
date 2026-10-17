@@ -14,7 +14,7 @@ import java.util.Date;
  * Referencia o lançamento-pai que originou a recorrência.
  */
 @Entity
-@Table(name = "RECORRENCIAS", schema = "dbo")
+@Table(name = "RECORRENCIAS")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

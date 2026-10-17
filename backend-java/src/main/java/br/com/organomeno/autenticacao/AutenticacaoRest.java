@@ -56,6 +56,24 @@ public class AutenticacaoRest {
         }
     }
 
+    @GET
+    @Path("/me")
+    public UsuarioDTO usuarioAtual() { return autenticacaoService.usuarioAtual(); }
+
+    @PUT
+    @Path("/me")
+    public Response atualizarMinhaConta(AtualizarMinhaContaDTO dto) {
+        try { return Response.ok(autenticacaoService.atualizarMinhaConta(dto)).build(); }
+        catch (IllegalArgumentException e) { return Response.status(400).entity(new ErroDTO(e.getMessage())).build(); }
+    }
+
+    @Inject br.com.organomeno.seguranca.SessaoService sessoes;
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+
+    @POST
+    @Path("/logout")
+    public Response logout() { sessoes.revogar(acesso.tokenHash()); return Response.noContent().build(); }
+
     // DTO interno apenas para mensagens
     public static class ErroDTO {
         private String mensagem;

@@ -2,6 +2,9 @@ package br.com.organomeno.ofx.entity;
 
 public class ResultadoImportacaoOfxDTO {
 
+    private int quantidadeDuplicadas;
+    public int getQuantidadeDuplicadas() { return quantidadeDuplicadas; }
+    public void setQuantidadeDuplicadas(int quantidade) { this.quantidadeDuplicadas = quantidade; }
     private Long arquivoId;
     private String nomeArquivo;
     private int quantidadeReceitas;

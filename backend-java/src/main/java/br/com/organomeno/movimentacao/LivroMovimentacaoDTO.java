@@ -2,6 +2,13 @@ package br.com.organomeno.movimentacao;
 
 public class LivroMovimentacaoDTO {
 
+    private Long idUsuarioCriador;
+    private String nomeUsuarioCriador;
+    public Long getIdUsuarioCriador() { return idUsuarioCriador; }
+    public void setIdUsuarioCriador(Long idUsuarioCriador) { this.idUsuarioCriador = idUsuarioCriador; }
+    public String getNomeUsuarioCriador() { return nomeUsuarioCriador; }
+    public void setNomeUsuarioCriador(String nomeUsuarioCriador) { this.nomeUsuarioCriador = nomeUsuarioCriador; }
+
     private Long id;
     private Long idGrupoFamiliar;
     private Long idConta;

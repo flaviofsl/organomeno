@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 public class LancamentoServiceImpl implements LancamentoService {
 
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
     @Inject LancamentoRepository lancamentoRepository;
     @Inject GrupoFamiliarRepository grupoFamiliarRepository;
     @Inject UsuarioRepository usuarioRepository;
@@ -32,27 +33,33 @@ public class LancamentoServiceImpl implements LancamentoService {
     @Inject EntidadeExternaRepository entidadeExternaRepository;
 
     @Override
+    @Transactional
     public List<LancamentoDTO> listarPorGrupo(Long idGrupoFamiliar) {
+        validarGrupo(idGrupoFamiliar);
         return lancamentoRepository.findByGrupo(idGrupoFamiliar).stream()
                 .map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
+    @Transactional
     public List<LancamentoDTO> listarPorGrupoETipo(Long idGrupoFamiliar, String tipo) {
+        validarGrupo(idGrupoFamiliar);
         return lancamentoRepository.findByGrupoETipo(idGrupoFamiliar, tipo).stream()
                 .map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
+    @Transactional
     public List<LancamentoDTO> listarPorGrupoEPeriodo(Long idGrupoFamiliar, LocalDate inicio, LocalDate fim) {
+        validarGrupo(idGrupoFamiliar);
         return lancamentoRepository.findByGrupoEPeriodo(idGrupoFamiliar, inicio, fim).stream()
                 .map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
+    @Transactional
     public LancamentoDTO buscarPorId(Long id) {
-        Lancamento l = lancamentoRepository.findById(id);
-        if (l == null) throw new IllegalArgumentException("Lançamento não encontrado: " + id);
+        Lancamento l = buscarDoGrupo(id);
         return toDTO(l);
     }
 
@@ -70,8 +77,7 @@ public class LancamentoServiceImpl implements LancamentoService {
     @Override
     @Transactional
     public LancamentoDTO atualizar(Long id, LancamentoDTO dto) {
-        Lancamento lancamento = lancamentoRepository.findById(id);
-        if (lancamento == null) throw new IllegalArgumentException("Lançamento não encontrado: " + id);
+        Lancamento lancamento = buscarDoGrupo(id);
         validar(dto);
         preencherEntidade(lancamento, dto);
         lancamentoRepository.persist(lancamento);
@@ -82,8 +88,7 @@ public class LancamentoServiceImpl implements LancamentoService {
     @Override
     @Transactional
     public void deletar(Long id) {
-        Lancamento lancamento = lancamentoRepository.findById(id);
-        if (lancamento == null) throw new IllegalArgumentException("Lançamento não encontrado: " + id);
+        Lancamento lancamento = buscarDoGrupo(id);
         lancamento.setStatus("CANCELADO");
         lancamentoRepository.persist(lancamento);
     }
@@ -91,8 +96,8 @@ public class LancamentoServiceImpl implements LancamentoService {
     // ── helpers ──────────────────────────────────────────────────────────────
 
     private void validar(LancamentoDTO dto) {
-        if (dto.getIdGrupoFamiliar() == null)
-            throw new IllegalArgumentException("Grupo familiar é obrigatório.");
+        if (dto == null) throw new IllegalArgumentException("Informe os dados do lançamento.");
+        validarGrupo(dto.getIdGrupoFamiliar());
         if (dto.getTipo() == null || (!dto.getTipo().equals("RECEITA") && !dto.getTipo().equals("DESPESA")))
             throw new IllegalArgumentException("Tipo deve ser RECEITA ou DESPESA.");
         if (dto.getDescricao() == null || dto.getDescricao().isBlank())
@@ -104,34 +109,44 @@ public class LancamentoServiceImpl implements LancamentoService {
     }
 
     private void preencherEntidade(Lancamento l, LancamentoDTO dto) {
-        GrupoFamiliar grupo = grupoFamiliarRepository.findById(dto.getIdGrupoFamiliar());
-        if (grupo == null) throw new IllegalArgumentException("Grupo familiar não encontrado: " + dto.getIdGrupoFamiliar());
-        l.setGrupoFamiliar(grupo);
-
-        if (dto.getIdUsuarioCriador() != null) {
-            Usuario usuario = usuarioRepository.findById(dto.getIdUsuarioCriador());
-            if (usuario == null) throw new IllegalArgumentException("Usuário não encontrado: " + dto.getIdUsuarioCriador());
+        // Identidade e grupo vêm exclusivamente da sessão validada pelo RBAC.
+        // O cliente não pode escolher o autor nem substituir a autoria em uma edição.
+        if (l.getGrupoFamiliar() == null) {
+            GrupoFamiliar grupo = grupoFamiliarRepository.findById(acesso.grupoId());
+            if (grupo == null) throw new IllegalArgumentException("Grupo familiar da sessão não encontrado.");
+            l.setGrupoFamiliar(grupo);
+        }
+        if (l.getUsuarioCriador() == null) {
+            Usuario usuario = usuarioRepository.findById(acesso.usuarioId());
+            if (usuario == null) throw new IllegalArgumentException("Usuário da sessão não encontrado.");
             l.setUsuarioCriador(usuario);
         }
 
         if (dto.getIdConta() != null) {
             Conta conta = contaRepository.findById(dto.getIdConta());
             if (conta == null) throw new IllegalArgumentException("Conta não encontrada: " + dto.getIdConta());
+            validarVinculo(conta.getGrupoFamiliar(), "Conta");
             l.setConta(conta);
         }
 
         if (dto.getIdCategoria() != null) {
             Categoria cat = categoriaRepository.findById(dto.getIdCategoria());
+            if (cat == null) throw new IllegalArgumentException("Categoria não encontrada: " + dto.getIdCategoria());
+            validarVinculo(cat.getGrupoFamiliar(), "Categoria");
             l.setCategoria(cat);
         }
 
         if (dto.getIdMembro() != null) {
             MembroFamilia membro = membroFamiliaRepository.findById(dto.getIdMembro());
+            if (membro == null) throw new IllegalArgumentException("Membro não encontrado: " + dto.getIdMembro());
+            validarVinculo(membro.getGrupoFamiliar(), "Membro");
             l.setMembro(membro);
         }
 
         if (dto.getIdEntidadeExterna() != null) {
             EntidadeExterna entidade = entidadeExternaRepository.findById(dto.getIdEntidadeExterna());
+            if (entidade == null) throw new IllegalArgumentException("Entidade externa não encontrada: " + dto.getIdEntidadeExterna());
+            validarVinculo(entidade.getGrupoFamiliar(), "Entidade externa");
             l.setEntidadeExterna(entidade);
         }
 
@@ -143,6 +158,24 @@ public class LancamentoServiceImpl implements LancamentoService {
         l.setFitId(dto.getFitId());
         l.setStatus(dto.getStatus() != null ? dto.getStatus() : "CONFIRMADO");
         l.setRecorrente(dto.getRecorrente() != null ? dto.getRecorrente() : false);
+    }
+
+    private void validarGrupo(Long grupoId) {
+        if (grupoId != null && !grupoId.equals(acesso.grupoId())) {
+            throw new jakarta.ws.rs.ForbiddenException("O grupo do lançamento deve ser o grupo da sessão.");
+        }
+    }
+
+    private void validarVinculo(GrupoFamiliar grupo, String campo) {
+        // Contas e categorias legadas podem não possuir grupo cadastrado.
+        if (grupo != null && !grupo.getId().equals(acesso.grupoId())) {
+            throw new IllegalArgumentException(campo + " não pertence ao grupo familiar da sessão.");
+        }
+    }
+
+    private Lancamento buscarDoGrupo(Long id) {
+        return lancamentoRepository.find("id = ?1 and grupoFamiliar.id = ?2", id, acesso.grupoId())
+                .firstResultOptional().orElseThrow(() -> new jakarta.ws.rs.NotFoundException("Lançamento não encontrado."));
     }
 
     private LancamentoDTO toDTO(Lancamento l) {

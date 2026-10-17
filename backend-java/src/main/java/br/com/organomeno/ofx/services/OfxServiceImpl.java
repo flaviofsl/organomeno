@@ -53,6 +53,9 @@ public class OfxServiceImpl implements OfxService {
     @Inject
     LivroMovimentacaoRepository movimentacaoRepository;
 
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject jakarta.persistence.EntityManager em;
+
     @Override
     public PreviewOfxDTO previewOfx(MulitipleDocumentDetailsRequest documentDetailsRequests) throws IOException, OFXParseException {
         validarRequest(documentDetailsRequests);
@@ -64,15 +67,42 @@ public class OfxServiceImpl implements OfxService {
     }
 
     @Override
-    @Transactional
+    @Transactional(rollbackOn = Exception.class)
     public ResultadoImportacaoOfxDTO importarOfx(MulitipleDocumentDetailsRequest documentDetailsRequests) throws IOException, OFXParseException {
-        Conta conta = validarRequest(documentDetailsRequests);
+        validarFormato(documentDetailsRequests);
+        // First database read: serialize retries across instances without a stale snapshot.
+        Conta conta = contaRepository.findById(documentDetailsRequests.getIdConta(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        validarConta(conta);
 
         LeitorDeOfx leitorDeOfx = new LeitorDeOfx();
         LeitorDeOfx.ResultadoImportacao resultado = leitorDeOfx.importarOFX(documentDetailsRequests);
 
-        List<DespesasDTO> despesasParaPersistir = new ArrayList<>(resultado.getListaDespesas());
-        List<ReceitasDTO> receitasParaPersistir = new ArrayList<>(resultado.getListaReceita());
+        java.util.Set<String> conhecidas = arquivoOfxTransacaoRepository
+                .find("arquivoOfx.conta.id", conta.getId()).stream()
+                .map(t -> chave(t.getFitId())).collect(java.util.stream.Collectors.toSet());
+        java.util.Map<String, String> lote = new java.util.HashMap<>();
+        List<DespesasDTO> despesasParaPersistir = new ArrayList<>();
+        List<ReceitasDTO> receitasParaPersistir = new ArrayList<>();
+        for (DespesasDTO item : resultado.getListaDespesas()) {
+            if (nova(item.getFitId(), item.getValorBruto(), item.getDataCadastro(), conhecidas, lote)) {
+                item.setDataTransacao(item.getDataCadastro());
+                item.setIdConta(Math.toIntExact(conta.getId()));
+                item.setIdOperador(Math.toIntExact(acesso.usuarioId()));
+                despesasParaPersistir.add(item);
+            }
+        }
+        for (ReceitasDTO item : resultado.getListaReceita()) {
+            if (nova(item.getFitId(), item.getValorBruto(), item.getDataCadastro(), conhecidas, lote)) {
+                item.setDataTransacao(item.getDataCadastro());
+                item.setIdConta(Math.toIntExact(conta.getId()));
+                item.setIdOperador(Math.toIntExact(acesso.usuarioId()));
+                receitasParaPersistir.add(item);
+            }
+        }
+        int duplicadas = resultado.getListaDespesas().size() + resultado.getListaReceita().size()
+                - despesasParaPersistir.size() - receitasParaPersistir.size();
+        if (despesasParaPersistir.isEmpty() && receitasParaPersistir.isEmpty())
+            return resposta(null, documentDetailsRequests.getFileUpload().get(0).fileName(), 0, 0, duplicadas);
 
         List<Despesas> despesas = despesasMapper.toListEntity(despesasParaPersistir);
         despesasRepository.persist(despesas);
@@ -84,6 +114,8 @@ public class OfxServiceImpl implements OfxService {
         arquivoOfx.setNomeArquivo(documentDetailsRequests.getFileUpload().get(0).fileName());
         arquivoOfx.setDataImportacao(LocalDateTime.now());
         arquivoOfx.setConta(conta);
+        arquivoOfx.setGrupoFamiliar(conta.getGrupoFamiliar());
+        arquivoOfx.setUsuarioImportador(em.getReference(br.com.organomeno.autenticacao.Usuario.class, acesso.usuarioId()));
         arquivoOfx.setQuantidadeReceitas(receitasParaPersistir.size());
         arquivoOfx.setQuantidadeDespesas(despesasParaPersistir.size());
         arquivoOfxRepository.persist(arquivoOfx);
@@ -92,7 +124,9 @@ public class OfxServiceImpl implements OfxService {
         for (ReceitasDTO receita : receitasParaPersistir) {
             ArquivoOfxTransacao transacao = new ArquivoOfxTransacao();
             transacao.setArquivoOfx(arquivoOfx);
-            transacao.setFitId(receita.getFitId());
+            transacao.setContaOrigem(conta.getId());
+            transacao.setFitId(receita.getFitId().trim());
+            transacao.setChaveTransacao(chave(receita.getFitId()));
             transacao.setTipoTransacao("RECEITA");
             arquivoOfxTransacaoRepository.persist(transacao);
         }
@@ -100,36 +134,64 @@ public class OfxServiceImpl implements OfxService {
         for (DespesasDTO despesa : despesasParaPersistir) {
             ArquivoOfxTransacao transacao = new ArquivoOfxTransacao();
             transacao.setArquivoOfx(arquivoOfx);
-            transacao.setFitId(despesa.getFitId());
+            transacao.setContaOrigem(conta.getId());
+            transacao.setFitId(despesa.getFitId().trim());
+            transacao.setChaveTransacao(chave(despesa.getFitId()));
             transacao.setTipoTransacao("DESPESA");
             arquivoOfxTransacaoRepository.persist(transacao);
         }
 
         gravarNoLivroDeMovimentacao(despesas, receitas, conta);
 
-        return new ResultadoImportacaoOfxDTO(
-                arquivoOfx.getId(),
-                arquivoOfx.getNomeArquivo(),
-                receitasParaPersistir.size(),
-                despesasParaPersistir.size(),
-                "Receitas e despesas importadas com sucesso."
-        );
+        arquivoOfxTransacaoRepository.flush();
+        return resposta(arquivoOfx.getId(), arquivoOfx.getNomeArquivo(), receitasParaPersistir.size(), despesasParaPersistir.size(), duplicadas);
     }
 
-    private Conta validarRequest(MulitipleDocumentDetailsRequest documentDetailsRequests) {
-        if (documentDetailsRequests.getFileUpload() == null || documentDetailsRequests.getFileUpload().isEmpty()) {
-            throw new IllegalArgumentException("O arquivo OFX é obrigatório.");
-        }
+    private ResultadoImportacaoOfxDTO resposta(Long id, String nome, int receitas, int despesas, int duplicadas) {
+        var dto = new ResultadoImportacaoOfxDTO(id, nome, receitas, despesas,
+                receitas + " receita(s) e " + despesas + " despesa(s) importadas. "
+                + duplicadas + " transação(ões) repetida(s) ignorada(s).");
+        dto.setQuantidadeDuplicadas(duplicadas);
+        return dto;
+    }
 
-        if (documentDetailsRequests.getIdConta() == null) {
-            throw new IllegalArgumentException("A conta é obrigatória para importação do arquivo OFX.");
-        }
+    private static String chave(String fitId) {
+        if (fitId == null || fitId.isBlank() || fitId.trim().length() > 255)
+            throw new IllegalArgumentException("Cada transação OFX precisa de um FITID válido para impedir duplicações.");
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(fitId.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
 
-        Conta conta = contaRepository.findById(documentDetailsRequests.getIdConta());
-        if (conta == null) {
-            throw new IllegalArgumentException("Conta não encontrada.");
-        }
+    private boolean nova(String fitId, Double valor, java.util.Date data, java.util.Set<String> conhecidas,
+                         java.util.Map<String, String> lote) {
+        String chave = chave(fitId);
+        if (valor == null || !Double.isFinite(valor) || data == null)
+            throw new IllegalArgumentException("Transação OFX com valor ou data inválidos.");
+        String assinatura = BigDecimal.valueOf(valor).stripTrailingZeros() + ":" + data.getTime();
+        String anterior = lote.putIfAbsent(chave, assinatura);
+        if (anterior != null && !anterior.equals(assinatura))
+            throw new IllegalArgumentException("O arquivo contém dados divergentes para o mesmo FITID: " + fitId);
+        return anterior == null && !conhecidas.contains(chave);
+    }
 
+    private void validarFormato(MulitipleDocumentDetailsRequest request) {
+        if (request.getFileUpload() == null || request.getFileUpload().size() != 1)
+            throw new IllegalArgumentException("Envie exatamente um arquivo OFX.");
+        if (request.getIdConta() == null) throw new IllegalArgumentException("A conta é obrigatória.");
+    }
+
+    private void validarConta(Conta conta) {
+        if (conta == null) throw new IllegalArgumentException("Conta não encontrada.");
+        if (conta.getGrupoFamiliar() != null && !java.util.Objects.equals(conta.getGrupoFamiliar().getId(), acesso.grupoId()))
+            throw new jakarta.ws.rs.ForbiddenException("Conta de outro grupo familiar.");
+    }
+
+    private Conta validarRequest(MulitipleDocumentDetailsRequest request) {
+        validarFormato(request);
+        Conta conta = contaRepository.findById(request.getIdConta());
+        validarConta(conta);
         return conta;
     }
 
@@ -175,6 +237,8 @@ public class OfxServiceImpl implements OfxService {
         for (Despesas despesa : despesas) {
             LivroMovimentacao movimentacao = new LivroMovimentacao();
             movimentacao.setConta(conta);
+            movimentacao.setGrupoFamiliar(conta.getGrupoFamiliar());
+            movimentacao.setUsuarioCriador(em.getReference(br.com.organomeno.autenticacao.Usuario.class, acesso.usuarioId()));
             movimentacao.setDataMovimentacao(despesa.getDataCadastro());
             movimentacao.setDescricao(despesa.getDescricao());
             movimentacao.setTipoMovimentacao("SAIDA");
@@ -185,6 +249,8 @@ public class OfxServiceImpl implements OfxService {
         for (Receitas receita : receitas) {
             LivroMovimentacao movimentacao = new LivroMovimentacao();
             movimentacao.setConta(conta);
+            movimentacao.setGrupoFamiliar(conta.getGrupoFamiliar());
+            movimentacao.setUsuarioCriador(em.getReference(br.com.organomeno.autenticacao.Usuario.class, acesso.usuarioId()));
             movimentacao.setDataMovimentacao(receita.getDataCadastro());
             movimentacao.setDescricao(receita.getDescricao());
             movimentacao.setTipoMovimentacao("ENTRADA");

@@ -1,3 +1,4 @@
+import { pode } from '../lib/access';
 import React, { useState } from 'react';
 import { 
   Settings2, 
@@ -67,13 +68,13 @@ export function GeneralSettings({ onNavigate }: GeneralSettingsProps) {
           <h2 className="text-4xl font-display font-black text-slate-900 tracking-tight">Configurações Gerais</h2>
           <p className="text-slate-500 mt-1">Gerencie chaves e valores globais do sistema de forma centralizada.</p>
         </div>
-        <button 
+        {pode('configuracoes:escrever') && <button
           onClick={() => setIsAdding(true)}
           className="flex items-center gap-2 bg-blue-600 text-white px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-blue-700 transition-all shadow-xl shadow-blue-100 active:scale-95"
         >
           <Plus size={18} strokeWidth={3} />
           <span>Nova Configuração</span>
-        </button>
+        </button>}
       </div>
 
       <div className="flex flex-col lg:flex-row gap-8">
@@ -245,13 +246,13 @@ export function GeneralSettings({ onNavigate }: GeneralSettingsProps) {
                 >
                   Cancelar
                 </button>
-                <button 
+                {pode('configuracoes:escrever') && <button
                   type="submit"
                   className="flex-[2] bg-blue-600 hover:bg-blue-700 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-xl shadow-blue-100 active:scale-95 uppercase tracking-widest text-xs"
                 >
                   <Save size={18} />
                   <span>Cadastrar Atributo</span>
-                </button>
+                </button>}
               </div>
             </form>
           </div>

@@ -1,3 +1,4 @@
+import { pode, podeAcessarTela } from '../lib/access';
 import React, { useState, useEffect } from 'react';
 import { 
   Plus, 
@@ -26,11 +27,13 @@ import {
   Loader2,
   AlertCircle
 } from 'lucide-react';
-import { cn, formatCurrency } from '../lib/utils';
-import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
+import { cn } from '../lib/utils';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { Screen, NavigateFn } from '../types';
-import { listarCategorias, criarCategoria, deletarCategoria, Categoria } from '../lib/api';
-import { CATEGORY_SPENDING } from '../constants';
+import { listarCategorias, criarCategoria, deletarCategoria, listarLancamentos, grupoFamiliarAtual, Categoria, Lancamento } from '../lib/api';
+import { resumirCategorias } from '../lib/category-totals';
+
+const formatCurrency = (value: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 
 interface CategoriesProps {
   onNavigate: NavigateFn;
@@ -77,6 +80,14 @@ function getColorClasses(colorId?: string) {
 }
 
 export function Categories({ onNavigate }: CategoriesProps) {
+  const [entries, setEntries] = useState<Lancamento[]>([]);
+  const [chartError, setChartError] = useState<string | null>(null);
+  const [chartType, setChartType] = useState<'RECEITA' | 'DESPESA'>('DESPESA');
+  const [month, setMonth] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const canReadEntries = pode('lancamentos:ler');
   const [categories, setCategories] = useState<Categoria[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -85,27 +96,27 @@ export function Categories({ onNavigate }: CategoriesProps) {
   
   // Quick Add form states
   const [name, setName] = useState('');
+  const [parentCategory, setParentCategory] = useState('');
   const [selectedIcon, setSelectedIcon] = useState('car');
   const [selectedColor, setSelectedColor] = useState('blue');
   const [categoryType, setCategoryType] = useState<'RECEITA' | 'DESPESA'>('DESPESA');
   const [saving, setSaving] = useState(false);
 
-  const fetchCategories = async () => {
+  useEffect(() => {
+    let disposed = false;
     setLoading(true);
     setError(null);
-    try {
-      const data = await listarCategorias();
-      setCategories(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar categorias.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchCategories();
-  }, []);
+    setChartError(null);
+    Promise.allSettled([listarCategorias(), canReadEntries ? listarLancamentos(grupoFamiliarAtual()) : Promise.resolve([])])
+      .then(([categoryResult, entryResult]) => {
+        if (disposed) return;
+        if (categoryResult.status === 'fulfilled') setCategories(categoryResult.value);
+        else setError(categoryResult.reason instanceof Error ? categoryResult.reason.message : 'Erro ao carregar categorias.');
+        if (entryResult.status === 'fulfilled') setEntries(entryResult.value);
+        else setChartError(entryResult.reason instanceof Error ? entryResult.reason.message : 'Erro ao carregar valores das categorias.');
+      }).finally(() => { if (!disposed) setLoading(false); });
+    return () => { disposed = true; };
+  }, [canReadEntries]);
 
   const handleDelete = async (id: number) => {
     if (window.confirm('Tem certeza que deseja excluir esta categoria?')) {
@@ -126,6 +137,7 @@ export function Categories({ onNavigate }: CategoriesProps) {
     try {
       const newCat = await criarCategoria({
         nome: name,
+        idCategoriaPai: parentCategory ? Number(parentCategory) : null,
         tipo: categoryType,
         icone: selectedIcon,
         cor: selectedColor,
@@ -134,6 +146,7 @@ export function Categories({ onNavigate }: CategoriesProps) {
       });
       setCategories(prev => [...prev, newCat]);
       setName('');
+      setParentCategory('');
       setSelectedIcon('car');
       setSelectedColor('blue');
       setCategoryType('DESPESA');
@@ -145,24 +158,21 @@ export function Categories({ onNavigate }: CategoriesProps) {
     }
   };
 
-  // Map and calculate amounts from CATEGORY_SPENDING
+  const summary = resumirCategorias(categories, entries, chartType, month);
   const mappedCategories = categories.map(cat => {
-    const spending = CATEGORY_SPENDING.find(s => s.category.toLowerCase() === cat.nome.toLowerCase());
-    const amount = spending ? spending.amount : 0;
+    const amount = summary.valores.get(cat.id) ?? 0;
     const colorClasses = getColorClasses(cat.cor);
     const IconComp = getIconComponent(cat.icone);
     
-    let subcategories: { name: string; amount: number }[] = [];
-    if (cat.nome.toLowerCase() === 'housing' || cat.nome.toLowerCase() === 'habitação') {
-      subcategories = [
-        { name: 'Mortgage', amount: spending ? spending.amount * 0.84 : 3200.00 },
-        { name: 'Maintenance', amount: spending ? spending.amount * 0.16 : 580.00 }
-      ];
-    }
+    const subcategories = categories.filter(child => child.idCategoriaPai === cat.id).map(child => ({
+      name: child.nome,
+      amount: summary.valores.get(child.id) ?? 0,
+    }));
 
     return {
       id: cat.id,
       name: cat.nome,
+      parentName: cat.nomeCategoriaPai || '',
       description: cat.descricao || '',
       amount: amount,
       icon: <IconComp size={20} className={colorClasses.text} />,
@@ -175,26 +185,28 @@ export function Categories({ onNavigate }: CategoriesProps) {
 
   const filteredCategories = mappedCategories.filter(cat => 
     cat.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    cat.description.toLowerCase().includes(searchQuery.toLowerCase())
+    cat.description.toLowerCase().includes(searchQuery.toLowerCase()) || cat.parentName.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // Dynamic pie chart calculations
+  // Cada lançamento participa de uma única fatia, associada pelo ID da categoria.
   const chartData = mappedCategories
-    .filter(cat => cat.ativa && cat.amount > 0)
+    .filter(cat => cat.amount > 0)
     .map(cat => {
       const colorConfig = COLORS.find(c => c.id === categories.find(original => original.id === cat.id)?.cor) || COLORS[0];
       return {
+        id: cat.id,
         name: cat.name,
         value: cat.amount,
         color: colorConfig.hex
       };
     });
 
+  if (summary.semCategoria > 0) chartData.push({ id: -1, name: 'Sem categoria', value: summary.semCategoria, color: '#64748b' });
   const chartDataToShow = chartData.length > 0 ? chartData : [
-    { name: 'Sem gastos', value: 1, color: '#e2e8f0' }
+    { id: -1, name: 'Sem lançamentos', value: 1, color: '#e2e8f0' }
   ];
-
-  const totalSpending = chartData.reduce((sum, item) => sum + item.value, 0);
+  const totalSpending = summary.total;
+  const chartAvailable = canReadEntries && !loading && !error && !chartError;
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12">
@@ -204,13 +216,13 @@ export function Categories({ onNavigate }: CategoriesProps) {
           <h2 className="text-4xl font-display font-extrabold text-slate-900 tracking-tight">Gerenciamento de Categorias</h2>
           <p className="text-slate-500 mt-1">Organize a classificação de suas transações para manter uma visão financeira clara.</p>
         </div>
-        <button 
+        {podeAcessarTela('category_form') && <button
           onClick={() => onNavigate('category_form')}
           className="harmony-btn-primary flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg font-bold text-sm transition-all shadow-sm active:scale-95 animate-fade-in"
         >
           <Plus size={18} />
           <span>Nova Categoria</span>
-        </button>
+        </button>}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -219,9 +231,17 @@ export function Categories({ onNavigate }: CategoriesProps) {
           
           {/* Monthly Allocation Overview */}
           <div className="harmony-card bg-white border border-slate-100 shadow-sm p-8">
-            <h3 className="text-xl font-display font-bold text-slate-900 mb-8 pb-4 border-b border-slate-100">Visão Geral Mensal</h3>
-            
-            <div className="flex flex-col md:flex-row items-center gap-12">
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-6 pb-4 border-b border-slate-100">
+              <div><h3 className="text-xl font-display font-bold text-slate-900">Visão Geral Mensal</h3><p className="text-xs text-slate-500 mt-1">{chartType === 'DESPESA' ? 'Despesas' : 'Receitas'} confirmadas ou conciliadas, por categoria.</p></div>
+              <div className="flex flex-wrap gap-3">
+                <div><label htmlFor="category-chart-type" className="block text-xs font-bold text-slate-500 mb-1">Tipo</label><select id="category-chart-type" aria-label="Tipo da visão geral" value={chartType} onChange={e => setChartType(e.target.value as 'RECEITA' | 'DESPESA')} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm"><option value="DESPESA">Despesas</option><option value="RECEITA">Receitas</option></select></div>
+                <div><label htmlFor="category-chart-month" className="block text-xs font-bold text-slate-500 mb-1">Mês</label><input id="category-chart-month" aria-label="Mês da visão geral" type="month" required value={month} onChange={e => { if (e.target.value) setMonth(e.target.value); }} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm" /></div>
+              </div>
+            </div>
+            {!canReadEntries && <p className="text-sm text-slate-500">Seu perfil não permite consultar os lançamentos financeiros.</p>}
+            {canReadEntries && loading && <p className="text-sm text-slate-500">Carregando visão geral...</p>}
+            {canReadEntries && !loading && (error || chartError) && <p role="alert" className="text-sm text-rose-600">{chartError || 'Não foi possível carregar as categorias do gráfico.'}</p>}
+            {chartAvailable && <div className="flex flex-col md:flex-row items-center gap-12">
               <div className="w-full max-w-[240px] aspect-square relative">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -239,30 +259,31 @@ export function Categories({ onNavigate }: CategoriesProps) {
                         <Cell key={`cell-${index}`} fill={entry.color} />
                       ))}
                     </Pie>
+                    {chartData.length > 0 && <Tooltip formatter={(value: number) => formatCurrency(value)} />}
                   </PieChart>
                 </ResponsiveContainer>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Total</span>
-                  <span className="text-2xl font-display font-black text-slate-900">
-                    {formatCurrency(totalSpending).split('.')[0]}
+                  <span data-testid="category-chart-total" className="text-xl font-display font-black text-slate-900">
+                    {formatCurrency(totalSpending)}
                   </span>
                 </div>
               </div>
 
               <div className="flex-1 grid grid-cols-2 gap-x-12 gap-y-6">
                 {chartDataToShow.map((item) => (
-                  <div key={item.name} className="space-y-1">
+                  <div key={item.id} data-testid="category-chart-item" className="space-y-1">
                     <div className="flex items-center gap-2">
                       <div className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
                       <span className="text-sm font-bold text-slate-500">{item.name}</span>
                     </div>
                     <p className="text-lg font-display font-bold text-slate-900">
-                      {item.value > 0 && item.name !== 'Sem gastos' ? formatCurrency(item.value).split('.')[0] : '—'}
+                      {chartData.length > 0 ? formatCurrency(item.value) : '—'}
                     </p>
                   </div>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
 
           {/* Active Categories List */}
@@ -327,29 +348,31 @@ export function Categories({ onNavigate }: CategoriesProps) {
                             )}
                           </div>
                           <p className="text-sm font-bold text-slate-400">{cat.description}</p>
+                          {cat.parentName && <p className="text-xs font-semibold text-blue-600 mt-1">Categoria pai: {cat.parentName}</p>}
                         </div>
                       </div>
                       
                       <div className="flex items-center gap-4">
                         <div className="text-right">
-                          <p className="text-lg font-display font-black text-slate-900">{formatCurrency(cat.amount)}</p>
-                          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Este Mês</p>
+                          <p className="text-lg font-display font-black text-slate-900">{chartAvailable ? formatCurrency(cat.amount) : '—'}</p>
+                          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">{chartType === 'DESPESA' ? 'Despesas' : 'Receitas'} · {month.slice(5, 7)}/{month.slice(0, 4)}</p>
                         </div>
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button 
+                          {podeAcessarTela('category_form') && <button
                             onClick={() => onNavigate('category_form', { id: String(cat.id) })}
                             className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
                             title="Editar"
+                            aria-label={`Editar categoria ${cat.name}`}
                           >
                             <Edit2 size={16} />
-                          </button>
-                          <button 
+                          </button>}
+                          {pode('categorias:escrever') && <button
                             onClick={() => handleDelete(cat.id)}
                             className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
                             title="Excluir"
                           >
                             <Trash2 size={16} />
-                          </button>
+                          </button>}
                         </div>
                       </div>
                     </div>
@@ -362,7 +385,7 @@ export function Categories({ onNavigate }: CategoriesProps) {
                               <CornerDownRight size={16} className="text-slate-300" />
                               <span className="text-sm font-bold text-slate-600">{sub.name}</span>
                             </div>
-                            <span className="text-sm font-bold text-slate-900">{formatCurrency(sub.amount)}</span>
+                            <span className="text-sm font-bold text-slate-900">{chartAvailable ? formatCurrency(sub.amount) : '—'}</span>
                           </div>
                         ))}
                       </div>
@@ -375,7 +398,7 @@ export function Categories({ onNavigate }: CategoriesProps) {
         </div>
 
         {/* Sidebar (Right) */}
-        <div className="lg:col-span-4 lg:sticky lg:top-8">
+        {pode('categorias:escrever') && <div className="lg:col-span-4 lg:sticky lg:top-8">
           <div className="harmony-card bg-white border border-slate-100 shadow-sm p-8">
             <h3 className="text-xl font-display font-bold text-slate-900 mb-8 pb-4 border-b border-slate-100">Adição Rápida</h3>
             
@@ -419,10 +442,11 @@ export function Categories({ onNavigate }: CategoriesProps) {
               </div>
 
               <div className="space-y-2">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Categoria Pai (Opcional)</label>
+                <label htmlFor="quick-category-parent" className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Categoria Pai (Opcional)</label>
                 <div className="relative group">
-                  <select className="w-full bg-slate-50 border border-slate-100 rounded-lg py-3 px-4 text-sm font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-100 outline-none appearance-none transition-all pr-10 cursor-not-allowed" disabled>
-                    <option>Nenhuma (Categoria Principal)</option>
+                  <select id="quick-category-parent" value={parentCategory} onChange={e => setParentCategory(e.target.value)} disabled={saving} className="w-full bg-slate-50 border border-slate-100 rounded-lg py-3 px-4 text-sm font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-100 outline-none appearance-none transition-all pr-10 cursor-pointer">
+                    <option value="">Nenhuma (Categoria Principal)</option>
+                    {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.nome}</option>)}
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-focus-within:text-blue-600 transition-colors" size={18} />
                 </div>
@@ -483,6 +507,7 @@ export function Categories({ onNavigate }: CategoriesProps) {
                   type="button" 
                   onClick={() => {
                     setName('');
+                    setParentCategory('');
                     setSelectedIcon('car');
                     setSelectedColor('blue');
                     setCategoryType('DESPESA');
@@ -491,17 +516,17 @@ export function Categories({ onNavigate }: CategoriesProps) {
                 >
                   Limpar
                 </button>
-                <button 
+                {pode('categorias:escrever') && <button
                   type="submit" 
                   disabled={saving}
                   className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-bold text-sm transition-all shadow-md shadow-blue-100 active:scale-95 disabled:opacity-50"
                 >
                   {saving ? 'Salvando...' : 'Salvar Categoria'}
-                </button>
+                </button>}
               </div>
             </form>
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

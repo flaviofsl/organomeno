@@ -1,3 +1,4 @@
+import { pode } from '../lib/access';
 import React, { useState } from 'react';
 import { 
   FileText, 
@@ -148,14 +149,14 @@ export function ImportInvoice({ onNavigate }: ImportInvoiceProps) {
               </div>
             )}
 
-            <button 
+            {pode('importacoes:escrever') && <button
               onClick={handleUpload}
               disabled={!file || isUploading}
               className="w-full bg-slate-900 disabled:bg-slate-100 disabled:text-slate-400 text-white font-black py-4 rounded-2xl flex items-center justify-center gap-2 transition-all shadow-xl active:scale-95 uppercase tracking-widest text-xs"
             >
               <FileSearch size={18} />
               <span>Importar e Processar Nota</span>
-            </button>
+            </button>}
           </div>
         </div>
 

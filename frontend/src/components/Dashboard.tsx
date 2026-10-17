@@ -20,7 +20,7 @@ import {
   listarLancamentos, 
   listarMembros, 
   listarContas, 
-  DEFAULT_FAMILY_GROUP_ID, 
+  grupoFamiliarAtual,
   parseSaldo, 
   Lancamento, 
   MembroFamilia, 
@@ -42,8 +42,8 @@ export function Dashboard() {
       setError(null);
       try {
         const [loadedLancamentos, loadedMembers, loadedAccounts] = await Promise.all([
-          listarLancamentos(DEFAULT_FAMILY_GROUP_ID),
-          listarMembros(DEFAULT_FAMILY_GROUP_ID),
+          listarLancamentos(grupoFamiliarAtual()),
+          listarMembros(grupoFamiliarAtual()),
           listarContas(true)
         ]);
 

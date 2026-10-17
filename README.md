@@ -145,7 +145,7 @@ Roteamento 100% client-side implementado em `frontend/src/lib/routing.ts`, sem d
 | Java | 17 | Linguagem |
 | Quarkus | 3.9.3 | Framework REST |
 | Hibernate ORM Panache | — | Persistência |
-| MySQL | — | Banco de dados |
+| MariaDB | — | Banco de dados |
 | Lombok | 1.18.30 | Redução de boilerplate |
 | MapStruct | 1.5.5 | Mapeamento DTO ↔ Entity |
 | ofx4j | 1.37 | Parser de arquivos OFX |
@@ -160,7 +160,7 @@ Roteamento 100% client-side implementado em `frontend/src/lib/routing.ts`, sem d
 
 - Node.js 18+
 - Java 17+
-- MySQL 8+
+- MariaDB
 - Maven 3.9+
 
 ### Frontend
@@ -172,6 +172,8 @@ npm run dev
 # Acesse: http://localhost:3000
 ```
 
+O frontend chama `/api` na mesma origem. O Vite encaminha essas requisições ao backend em `http://127.0.0.1:9090`, preservando o caminho `/api`. Para outro servidor, configure `API_PROXY_TARGET` no arquivo `frontend/.env.local` e reinicie o Vite. `VITE_API_BASE_URL` permite definir uma URL absoluta quando necessário. Em produção, configure o servidor web para encaminhar `/api` ao backend ou defina a URL pública da API em `VITE_API_BASE_URL` antes do build.
+
 ### Backend
 
 ```bash
@@ -179,11 +181,11 @@ cd backend-java
 
 # Modo desenvolvimento (hot reload)
 ./mvnw compile quarkus:dev
-# API disponível em: http://localhost:8080
-# Dev UI: http://localhost:8080/q/dev
+# API disponível em: http://localhost:9090
+# Dev UI: http://localhost:9090/q/dev
 ```
 
-Configure as variáveis de ambiente do banco de dados antes de iniciar o backend (datasource no `application.properties` do Quarkus).
+Os perfis `dev`, `devspace` e `prod` usam o MariaDB configurado em `backend-java/src/main/resources/application.properties`, no banco `organomeno` em `localhost:3306`. O schema é atualizado sem recriar as tabelas. Apenas os testes usam H2 em memória. Para sobrescrever a conexão, use `QUARKUS_DATASOURCE_JDBC_URL`, `QUARKUS_DATASOURCE_USERNAME` e `QUARKUS_DATASOURCE_PASSWORD`.
 
 ### Build para produção
 
@@ -261,3 +263,33 @@ Cada membro pode ser classificado como **provedor principal**, **co-provedor** o
 ## Licença
 
 Consulte o arquivo [LICENSE](LICENSE) para os termos de uso.
+
+
+### Perfis e controle de acesso (RBAC)
+
+O menu **Cadastro de usuários** contém **Usuários** e **Perfis de acesso**. Cadastre um perfil com permissões de **Consultar** e **Manter** por módulo e vincule-o ao usuário no formulário. Manter exige Consultar. Perfis personalizados podem ser editados, desativados e excluídos quando não estiverem vinculados a usuários.
+
+Os perfis padrão são protegidos: **Administrador** tem todas as permissões; **Membro** mantém os módulos de negócio sem administrar usuários e perfis; **Visualizador** consulta os módulos de negócio. O cadastro público cria um novo grupo com seu administrador. O cadastro interno cria usuários no grupo da sessão, com o perfil selecionado. Perfis e usuários de outros grupos não são expostos nessas APIs. Um operador não pode conceder permissões que não possui nem alterar usuários ou perfis com permissões superiores às suas. O próprio usuário não pode alterar seu perfil, preservando o acesso do administrador.
+
+As APIs exigem `Authorization: Bearer <token>`, exceto cadastro público, login, recuperação/redefinição de senha e health check. O login retorna uma sessão aleatória de 8 horas, cujo hash é armazenado em `SESSAO_ACESSO`. `GET /api/auth/me` informa o usuário e suas permissões atuais; `POST /api/auth/logout` revoga a sessão. Mudanças de perfil são verificadas em cada requisição, e a troca de senha revoga as sessões do usuário. Respostas 401 encerram a sessão do frontend; respostas 403 indicam falta de permissão. O frontend esconde menus e ações e bloqueia navegação direta, enquanto a API faz a autorização definitiva.
+
+As tabelas `PERFIL_ACESSO`, `PERFIL_PERMISSAO` e `SESSAO_ACESSO`, e o vínculo `USUARIO.ID_PERFIL`, são criados pela atualização do schema já configurada. No primeiro login após a atualização, os papéis anteriores (`ADMIN`, `MEMBRO`, `VISUALIZADOR`) são associados aos perfis padrão do grupo. Tokens antigos exigem novo login.
+
+Validação do backend: `cd backend-java && ./mvnw test`. Para incluir o fluxo de navegador com Playwright, instale as dependências Node da raiz e do frontend e execute `./mvnw test -Drbac.browser=true` pela pasta do backend (Chromium do Playwright deve estar instalado). Esse teste inicia um frontend temporário e encaminha as chamadas de API exclusivamente para o H2 isolado do QuarkusTest, sem criar registros no MariaDB da aplicação.
+
+
+### Menu da conta
+
+O avatar da barra superior usa as iniciais do usuário da sessão e exibe nome, e-mail, perfil e grupo familiar. O dropdown oferece **Minha conta**, **Alterar senha**, configurações permitidas pelo RBAC e **Sair**. Pode ser fechado com Escape, Tab para fora ou clique fora, e permite navegar pelas opções com as setas.
+
+`/account-settings` edita nome e e-mail; `/account-security` altera a senha. As alterações são persistidas por `PUT /api/auth/me`, disponível a qualquer usuário autenticado e restrito à identidade da própria sessão. Perfil, papel, grupo e ID não podem ser modificados por esse endpoint. Alterações de e-mail e senha exigem a senha atual; a troca de senha revoga todas as sessões e exige novo login. O nome salvo é atualizado também no topo da aplicação.
+
+
+### Categoria pai
+
+Em `/categories`, a adição rápida e o formulário de edição permitem selecionar uma categoria pai real ou escolher **Nenhuma (Categoria Principal)** para remover o vínculo. O relacionamento é persistido em `CATEGORIAS.ID_CATEGORIA_PAI` e devolvido pela API como `idCategoriaPai` e `nomeCategoriaPai`. A interface exclui a própria categoria e suas descendentes das opções, e o backend impede ciclos e vínculos entre grupos familiares diferentes. Uma categoria com filhas só pode ser excluída depois de remover ou alterar os vínculos.
+
+
+### Livro de Movimentação
+
+O menu **Livro de Movimentação** abre `/livro-movimentacao`, com os registros de `LIVRO_MOVIMENTACAO` consultados em `GET /api/movimentacoes/`. A tela permite pesquisar, filtrar por tipo, conta e período, atualizar a consulta e navegar em páginas de 20 registros. Os totais de entradas, saídas e resultado correspondem aos filtros selecionados. A consulta usa a permissão `lancamentos:ler` e limita os registros ao grupo da sessão; registros legados sem grupo explícito só são incluídos quando a origem permite identificar o grupo pela conta, lançamento ou usuário criador.

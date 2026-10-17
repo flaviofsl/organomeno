@@ -21,6 +21,10 @@ public final class CategoriaMapper {
     public static CategoriaDTO toDTO(Categoria categoria) {
         CategoriaDTO dto = new CategoriaDTO();
         dto.setId(categoria.getId());
+        if (categoria.getCategoriaPai() != null) {
+            dto.setIdCategoriaPai(categoria.getCategoriaPai().getId());
+            dto.setNomeCategoriaPai(categoria.getCategoriaPai().getNome());
+        }
         dto.setNome(categoria.getNome());
         dto.setDescricao(categoria.getDescricao());
         dto.setTipo(categoria.getTipo());

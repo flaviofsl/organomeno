@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "TRANSFERENCIAS", schema = "dbo")
+@Table(name = "TRANSFERENCIAS")
 public class Transferencia extends PanacheEntityBase {
 
     @Id

@@ -1,3 +1,4 @@
+import { podeAcessarTela } from '../lib/access';
 import React, { useEffect, useState } from 'react';
 import {
   Landmark,
@@ -65,14 +66,14 @@ export function AccountList({ onNavigate }: AccountListProps) {
           <h2 className="text-4xl font-display font-black text-slate-900 tracking-tight">Contas Bancárias</h2>
           <p className="text-slate-500 mt-1">Acompanhe seus saldos e gerencie suas instituições financeiras.</p>
         </div>
-        <button
+        {podeAcessarTela('account_form') && <button
           type="button"
           onClick={() => onNavigate('account_form')}
           className="flex items-center gap-2 bg-slate-900 text-white px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-slate-800 transition-all shadow-xl active:scale-95"
         >
           <Plus size={18} strokeWidth={3} />
           <span>Nova Conta</span>
-        </button>
+        </button>}
       </div>
 
       <div className="space-y-6">
@@ -104,13 +105,13 @@ export function AccountList({ onNavigate }: AccountListProps) {
         {!loading && !error && filteredAccounts.length === 0 && (
           <div className="text-center py-16 text-slate-400">
             <p className="text-sm font-bold">Nenhuma conta cadastrada.</p>
-            <button
+            {podeAcessarTela('account_form') && <button
               type="button"
               onClick={() => onNavigate('account_form')}
               className="mt-4 text-blue-600 font-black text-xs uppercase tracking-widest hover:underline"
             >
               Cadastrar primeira conta
-            </button>
+            </button>}
           </div>
         )}
 
@@ -177,14 +178,14 @@ export function AccountList({ onNavigate }: AccountListProps) {
                 </div>
 
                 <div className="mt-8 pt-6 border-t border-slate-50 flex items-center justify-between">
-                  <button
+                  {podeAcessarTela('account_form') && <button
                     type="button"
                     onClick={() => onNavigate('account_form', { id: String(account.id) })}
                     className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-400 hover:text-blue-600 transition-colors"
                   >
                     <Edit2 size={14} />
                     <span>Editar Conta</span>
-                  </button>
+                  </button>}
                   <ChevronRight size={18} className="text-slate-300 group-hover:text-blue-600 group-hover:translate-x-1 transition-all" />
                 </div>
               </div>

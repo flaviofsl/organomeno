@@ -1,6 +1,23 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:9090/api';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL?.trim() || '/api').replace(/\/+$/, '');
+
+
+async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const token = localStorage.getItem('auth_token');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(input, { ...init, headers });
+  if (response.status === 401 && !String(input).includes('/auth/login')) {
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user_info');
+    window.dispatchEvent(new Event('session-expired'));
+  }
+  if (response.status === 403) window.dispatchEvent(new Event('permissions-changed'));
+  return response;
+}
 
 export interface Conta {
+  idMembroResponsavel?: number | null;
+  nomeMembroResponsavel?: string;
   id: number;
   nome: string;
   banco: string;
@@ -30,6 +47,8 @@ export function tipoContaLabel(tipo?: string): string {
 }
 
 export interface Categoria {
+  idCategoriaPai?: number | null;
+  nomeCategoriaPai?: string;
   id: number;
   nome: string;
   descricao?: string;
@@ -62,6 +81,7 @@ export interface ResultadoImportacaoOfx {
   quantidadeReceitas: number;
   quantidadeDespesas: number;
   mensagem: string;
+  quantidadeDuplicadas?: number;
 }
 
 const OFX_FORM_USUARIO = '123123123';
@@ -82,6 +102,7 @@ async function parseErrorResponse(response: Response, fallback: string): Promise
     const json = JSON.parse(text);
     if (typeof json === 'string') return json;
     if (typeof json.message === 'string') return json.message;
+    if (typeof json.mensagem === 'string') return json.mensagem;
   } catch {
     // response body is plain text
   }
@@ -90,12 +111,12 @@ async function parseErrorResponse(response: Response, fallback: string): Promise
 }
 
 export async function listarContas(ativa?: boolean): Promise<Conta[]> {
-  const url = new URL(`${API_BASE_URL}/contas/`);
+  const url = new URL(`${API_BASE_URL}/contas/`, window.location.origin);
   if (ativa !== undefined) {
     url.searchParams.set('ativa', String(ativa));
   }
 
-  const response = await fetch(url.toString());
+  const response = await apiFetch(url.toString());
 
   if (!response.ok) {
     throw new Error('Não foi possível carregar as contas.');
@@ -105,7 +126,7 @@ export async function listarContas(ativa?: boolean): Promise<Conta[]> {
 }
 
 export async function buscarContaPorId(id: number): Promise<Conta> {
-  const response = await fetch(`${API_BASE_URL}/contas/${id}`);
+  const response = await apiFetch(`${API_BASE_URL}/contas/${id}`);
 
   if (!response.ok) {
     throw new Error(await parseErrorResponse(response, 'Conta não encontrada.'));
@@ -115,7 +136,7 @@ export async function buscarContaPorId(id: number): Promise<Conta> {
 }
 
 export async function criarConta(conta: ContaPayload): Promise<Conta> {
-  const response = await fetch(`${API_BASE_URL}/contas/`, {
+  const response = await apiFetch(`${API_BASE_URL}/contas/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(conta),
@@ -129,7 +150,7 @@ export async function criarConta(conta: ContaPayload): Promise<Conta> {
 }
 
 export async function atualizarConta(id: number, conta: ContaPayload): Promise<Conta> {
-  const response = await fetch(`${API_BASE_URL}/contas/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/contas/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(conta),
@@ -143,7 +164,7 @@ export async function atualizarConta(id: number, conta: ContaPayload): Promise<C
 }
 
 export async function listarCategorias(): Promise<Categoria[]> {
-  const response = await fetch(`${API_BASE_URL}/categorias/`);
+  const response = await apiFetch(`${API_BASE_URL}/categorias/`);
 
   if (!response.ok) {
     throw new Error('Não foi possível carregar as categorias.');
@@ -153,7 +174,7 @@ export async function listarCategorias(): Promise<Categoria[]> {
 }
 
 export async function deletarCategoria(id: number): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/categorias/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/categorias/${id}`, {
     method: 'DELETE',
   });
 
@@ -165,7 +186,7 @@ export async function deletarCategoria(id: number): Promise<void> {
 export type CategoriaPayload = Omit<Categoria, 'id'>;
 
 export async function buscarCategoriaPorId(id: number): Promise<Categoria> {
-  const response = await fetch(`${API_BASE_URL}/categorias/${id}`);
+  const response = await apiFetch(`${API_BASE_URL}/categorias/${id}`);
 
   if (!response.ok) {
     throw new Error(await parseErrorResponse(response, 'Categoria não encontrada.'));
@@ -175,7 +196,7 @@ export async function buscarCategoriaPorId(id: number): Promise<Categoria> {
 }
 
 export async function criarCategoria(categoria: CategoriaPayload): Promise<Categoria> {
-  const response = await fetch(`${API_BASE_URL}/categorias/`, {
+  const response = await apiFetch(`${API_BASE_URL}/categorias/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(categoria),
@@ -189,7 +210,7 @@ export async function criarCategoria(categoria: CategoriaPayload): Promise<Categ
 }
 
 export async function atualizarCategoria(id: number, categoria: CategoriaPayload): Promise<Categoria> {
-  const response = await fetch(`${API_BASE_URL}/categorias/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/categorias/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(categoria),
@@ -204,7 +225,7 @@ export async function atualizarCategoria(id: number, categoria: CategoriaPayload
 
 
 export async function previewOfx(file: File, idConta: number): Promise<PreviewOfx> {
-  const response = await fetch(`${API_BASE_URL}/ofx/preview`, {
+  const response = await apiFetch(`${API_BASE_URL}/ofx/preview`, {
     method: 'POST',
     body: buildOfxFormData(file, idConta),
   });
@@ -217,7 +238,7 @@ export async function previewOfx(file: File, idConta: number): Promise<PreviewOf
 }
 
 export async function importarOfx(file: File, idConta: number): Promise<ResultadoImportacaoOfx> {
-  const response = await fetch(`${API_BASE_URL}/ofx/upload`, {
+  const response = await apiFetch(`${API_BASE_URL}/ofx/upload`, {
     method: 'POST',
     body: buildOfxFormData(file, idConta),
   });
@@ -264,7 +285,7 @@ export type TransferenciaPayload = Omit<
 >;
 
 export async function listarTransferencias(): Promise<Transferencia[]> {
-  const response = await fetch(`${API_BASE_URL}/transferencias/`);
+  const response = await apiFetch(`${API_BASE_URL}/transferencias/`);
 
   if (!response.ok) {
     throw new Error('Não foi possível carregar as transferências.');
@@ -274,7 +295,7 @@ export async function listarTransferencias(): Promise<Transferencia[]> {
 }
 
 export async function buscarTransferenciaPorId(id: number): Promise<Transferencia> {
-  const response = await fetch(`${API_BASE_URL}/transferencias/${id}`);
+  const response = await apiFetch(`${API_BASE_URL}/transferencias/${id}`);
 
   if (!response.ok) {
     throw new Error(await parseErrorResponse(response, 'Transferência não encontrada.'));
@@ -284,7 +305,7 @@ export async function buscarTransferenciaPorId(id: number): Promise<Transferenci
 }
 
 export async function criarTransferencia(transferencia: TransferenciaPayload): Promise<Transferencia> {
-  const response = await fetch(`${API_BASE_URL}/transferencias/`, {
+  const response = await apiFetch(`${API_BASE_URL}/transferencias/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(transferencia),
@@ -301,7 +322,7 @@ export async function atualizarTransferencia(
   id: number,
   transferencia: TransferenciaPayload,
 ): Promise<Transferencia> {
-  const response = await fetch(`${API_BASE_URL}/transferencias/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/transferencias/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(transferencia),
@@ -315,7 +336,7 @@ export async function atualizarTransferencia(
 }
 
 export async function deletarTransferencia(id: number): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/transferencias/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/transferencias/${id}`, {
     method: 'DELETE',
   });
 
@@ -391,12 +412,18 @@ export interface Lancamento {
   recorrente?: boolean;
 }
 
-export const DEFAULT_FAMILY_GROUP_ID = 1;
+export function grupoFamiliarAtual(): number {
+  try { return JSON.parse(localStorage.getItem('user_info') || '{}').idGrupoFamiliar ?? 0; }
+  catch { return 0; }
+}
 
 export interface TokenAcessoDTO {
   token: string;
   usuario: {
     id: number;
+    idPerfil: number;
+    nomePerfil: string;
+    permissoes: string[];
     nome: string;
     email: string;
     papel: string;
@@ -410,6 +437,7 @@ export interface TokenAcessoDTO {
 }
 
 export interface CadastroUsuarioDTO {
+  idPerfil?: number;
   nome: string;
   email: string;
   senha?: string;
@@ -419,7 +447,7 @@ export interface CadastroUsuarioDTO {
 }
 
 export async function registrarUsuario(usuario: CadastroUsuarioDTO): Promise<{ id: number; nome: string; email: string }> {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(usuario),
@@ -433,8 +461,9 @@ export async function registrarUsuario(usuario: CadastroUsuarioDTO): Promise<{ i
 }
 
 export async function solicitarRecuperacaoSenha(email: string): Promise<{ mensagem: string }> {
-  const response = await fetch(`${API_BASE_URL}/auth/forgot-password?email=${encodeURIComponent(email)}`, {
-    method: 'POST', // Backend route has a @POST annotation mapping
+  const response = await apiFetch(`${API_BASE_URL}/auth/forgot-password?email=${encodeURIComponent(email)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
   });
 
   if (!response.ok) {
@@ -445,7 +474,7 @@ export async function solicitarRecuperacaoSenha(email: string): Promise<{ mensag
 }
 
 export async function login(email: string, senha: string): Promise<TokenAcessoDTO> {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, senha }),
@@ -459,7 +488,7 @@ export async function login(email: string, senha: string): Promise<TokenAcessoDT
 }
 
 export async function listarMembros(idGrupo: number): Promise<MembroFamilia[]> {
-  const response = await fetch(`${API_BASE_URL}/membros?idGrupo=${idGrupo}`);
+  const response = await apiFetch(`${API_BASE_URL}/membros?idGrupo=${idGrupo}`);
 
   if (!response.ok) {
     throw new Error('Não foi possível carregar os membros da família.');
@@ -469,7 +498,7 @@ export async function listarMembros(idGrupo: number): Promise<MembroFamilia[]> {
 }
 
 export async function buscarMembroPorId(id: number): Promise<MembroFamilia> {
-  const response = await fetch(`${API_BASE_URL}/membros/${id}`);
+  const response = await apiFetch(`${API_BASE_URL}/membros/${id}`);
 
   if (!response.ok) {
     throw new Error(await parseErrorResponse(response, 'Membro não encontrado.'));
@@ -479,7 +508,7 @@ export async function buscarMembroPorId(id: number): Promise<MembroFamilia> {
 }
 
 export async function criarMembro(membro: Omit<MembroFamilia, 'id'>): Promise<MembroFamilia> {
-  const response = await fetch(`${API_BASE_URL}/membros`, {
+  const response = await apiFetch(`${API_BASE_URL}/membros`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(membro),
@@ -493,7 +522,7 @@ export async function criarMembro(membro: Omit<MembroFamilia, 'id'>): Promise<Me
 }
 
 export async function atualizarMembro(id: number, membro: Omit<MembroFamilia, 'id'>): Promise<MembroFamilia> {
-  const response = await fetch(`${API_BASE_URL}/membros/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/membros/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(membro),
@@ -507,7 +536,7 @@ export async function atualizarMembro(id: number, membro: Omit<MembroFamilia, 'i
 }
 
 export async function deletarMembro(id: number): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/membros/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/membros/${id}`, {
     method: 'DELETE',
   });
 
@@ -517,13 +546,13 @@ export async function deletarMembro(id: number): Promise<void> {
 }
 
 export async function listarLancamentos(idGrupo: number, tipo?: 'RECEITA' | 'DESPESA'): Promise<Lancamento[]> {
-  const url = new URL(`${API_BASE_URL}/lancamentos`);
+  const url = new URL(`${API_BASE_URL}/lancamentos`, window.location.origin);
   url.searchParams.set('idGrupo', String(idGrupo));
   if (tipo) {
     url.searchParams.set('tipo', tipo);
   }
 
-  const response = await fetch(url.toString());
+  const response = await apiFetch(url.toString());
 
   if (!response.ok) {
     throw new Error('Não foi possível carregar os lançamentos.');
@@ -533,7 +562,7 @@ export async function listarLancamentos(idGrupo: number, tipo?: 'RECEITA' | 'DES
 }
 
 export async function buscarLancamentoPorId(id: number): Promise<Lancamento> {
-  const response = await fetch(`${API_BASE_URL}/lancamentos/${id}`);
+  const response = await apiFetch(`${API_BASE_URL}/lancamentos/${id}`);
 
   if (!response.ok) {
     throw new Error(await parseErrorResponse(response, 'Lançamento não encontrado.'));
@@ -543,7 +572,7 @@ export async function buscarLancamentoPorId(id: number): Promise<Lancamento> {
 }
 
 export async function criarLancamento(lancamento: Omit<Lancamento, 'id'>): Promise<Lancamento> {
-  const response = await fetch(`${API_BASE_URL}/lancamentos`, {
+  const response = await apiFetch(`${API_BASE_URL}/lancamentos`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(lancamento),
@@ -557,7 +586,7 @@ export async function criarLancamento(lancamento: Omit<Lancamento, 'id'>): Promi
 }
 
 export async function atualizarLancamento(id: number, lancamento: Omit<Lancamento, 'id'>): Promise<Lancamento> {
-  const response = await fetch(`${API_BASE_URL}/lancamentos/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/lancamentos/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(lancamento),
@@ -571,7 +600,7 @@ export async function atualizarLancamento(id: number, lancamento: Omit<Lancament
 }
 
 export async function deletarLancamento(id: number): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/lancamentos/${id}`, {
+  const response = await apiFetch(`${API_BASE_URL}/lancamentos/${id}`, {
     method: 'DELETE',
   });
 
@@ -580,3 +609,89 @@ export async function deletarLancamento(id: number): Promise<void> {
   }
 }
 
+
+export type Usuario = TokenAcessoDTO['usuario'];
+
+export async function listarUsuarios(): Promise<Usuario[]> {
+  const response = await apiFetch(`${API_BASE_URL}/usuarios`);
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Não foi possível carregar os usuários.'));
+  return response.json();
+}
+
+export async function buscarUsuarioPorId(id: number): Promise<Usuario> {
+  const response = await apiFetch(`${API_BASE_URL}/usuarios/${id}`);
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Usuário não encontrado.'));
+  return response.json();
+}
+
+export async function atualizarUsuario(id: number, usuario: CadastroUsuarioDTO): Promise<Usuario> {
+  const response = await apiFetch(`${API_BASE_URL}/usuarios/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(usuario),
+  });
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Não foi possível atualizar o usuário.'));
+  return response.json();
+}
+
+export interface Perfil {
+  id: number;
+  nome: string;
+  descricao: string;
+  ativo: boolean;
+  protegido: boolean;
+  permissoes: string[];
+}
+export type PerfilPayload = Omit<Perfil, 'id' | 'protegido'>;
+
+async function jsonApi<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, init);
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Não foi possível concluir a operação.'));
+  return response.status === 204 ? undefined as T : response.json();
+}
+export const listarPerfis = () => jsonApi<Perfil[]>('/perfis');
+export const opcoesPerfis = () => jsonApi<Perfil[]>('/perfis/opcoes');
+export const buscarPerfil = (id: number) => jsonApi<Perfil>(`/perfis/${id}`);
+export const listarPermissoes = () => jsonApi<string[]>('/perfis/permissoes');
+export const salvarPerfil = (perfil: PerfilPayload, id?: number) => jsonApi<Perfil>(id == null ? '/perfis' : `/perfis/${id}`, {
+  method: id == null ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(perfil),
+});
+export const excluirPerfil = (id: number) => jsonApi<void>(`/perfis/${id}`, { method: 'DELETE' });
+export const criarUsuarioInterno = (usuario: CadastroUsuarioDTO) => jsonApi<Usuario>('/usuarios', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(usuario),
+});
+export const usuarioAtual = () => jsonApi<Usuario>('/auth/me');
+export const encerrarSessao = () => jsonApi<void>('/auth/logout', { method: 'POST' });
+
+export interface MinhaContaPayload {
+  nome: string;
+  email: string;
+  senhaAtual?: string;
+  novaSenha?: string;
+  confirmacaoSenha?: string;
+}
+export const salvarMinhaConta = (conta: MinhaContaPayload) => jsonApi<Usuario>('/auth/me', {
+  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(conta),
+});
+
+export interface MembroOpcaoConta { id: number; nome: string; }
+export const listarResponsaveisConta = () => jsonApi<MembroOpcaoConta[]>('/membros/opcoes-contas');
+
+export interface LivroMovimentacao {
+  id: number;
+  idGrupoFamiliar?: number;
+  idConta?: number;
+  nomeConta?: string;
+  idLancamento?: number;
+  descricaoLancamento?: string;
+  tipoLancamento?: string;
+  idUsuarioCriador?: number;
+  nomeUsuarioCriador?: string;
+  dataMovimentacao: string;
+  valor: string;
+  nome?: string;
+  descricao?: string;
+  tipoMovimentacao: string;
+  dataCadastro?: string;
+}
+export const listarLivroMovimentacao = () => jsonApi<LivroMovimentacao[]>('/movimentacoes/');

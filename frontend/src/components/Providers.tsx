@@ -1,3 +1,4 @@
+import { podeAcessarTela } from '../lib/access';
 import React, { useState, useEffect } from 'react';
 import { 
   Plus, 
@@ -18,7 +19,7 @@ import {
   listarTransferencias, 
   MembroFamilia, 
   Transferencia, 
-  DEFAULT_FAMILY_GROUP_ID 
+  grupoFamiliarAtual
 } from '../lib/api';
 
 interface ProvidersProps {
@@ -39,7 +40,7 @@ export function Providers({ onNavigate }: ProvidersProps) {
       setError(null);
       try {
         const [loadedMembers, loadedTransfers] = await Promise.all([
-          listarMembros(DEFAULT_FAMILY_GROUP_ID),
+          listarMembros(grupoFamiliarAtual()),
           listarTransferencias()
         ]);
 
@@ -132,13 +133,13 @@ export function Providers({ onNavigate }: ProvidersProps) {
           <h2 className="text-3xl font-display font-extrabold text-slate-900 tracking-tight">Providers Management</h2>
           <p className="text-slate-500 mt-1">Oversee household income sources and contribution metrics.</p>
         </div>
-        <button 
+        {podeAcessarTela('add_family_member') && <button
           onClick={() => onNavigate('add_family_member')}
           className="harmony-btn-primary flex items-center gap-2"
         >
           <Plus size={18} />
           <span>Add Family Member</span>
-        </button>
+        </button>}
       </div>
 
       {/* Summary Stats */}

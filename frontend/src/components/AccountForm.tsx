@@ -16,6 +16,8 @@ import {
   criarConta,
   TIPOS_CONTA,
   tipoContaLabel,
+  listarResponsaveisConta,
+  MembroOpcaoConta,
 } from '../lib/api';
 import { NavigateFn } from '../types';
 
@@ -25,6 +27,8 @@ interface AccountFormProps {
 }
 
 interface FormState {
+  idMembroResponsavel: string;
+  nomeMembroResponsavel: string;
   nome: string;
   banco: string;
   agencia: string;
@@ -35,6 +39,8 @@ interface FormState {
 }
 
 const EMPTY_FORM: FormState = {
+  idMembroResponsavel: '',
+  nomeMembroResponsavel: '',
   nome: '',
   banco: '',
   agencia: '',
@@ -46,6 +52,8 @@ const EMPTY_FORM: FormState = {
 
 function contaToForm(conta: Conta): FormState {
   return {
+    idMembroResponsavel: conta.idMembroResponsavel == null ? '' : String(conta.idMembroResponsavel),
+    nomeMembroResponsavel: conta.nomeMembroResponsavel || '',
     nome: conta.nome ?? '',
     banco: conta.banco ?? '',
     agencia: conta.agencia ?? '',
@@ -58,6 +66,7 @@ function contaToForm(conta: Conta): FormState {
 
 function formToPayload(form: FormState): Omit<Conta, 'id' | 'saldoAtual'> {
   return {
+    idMembroResponsavel: form.idMembroResponsavel ? Number(form.idMembroResponsavel) : null,
     nome: form.nome.trim(),
     banco: form.banco.trim(),
     agencia: form.agencia.trim() || undefined,
@@ -70,6 +79,9 @@ function formToPayload(form: FormState): Omit<Conta, 'id' | 'saldoAtual'> {
 
 export function AccountForm({ onNavigate, contaId }: AccountFormProps) {
   const isEditing = contaId != null;
+  const [members, setMembers] = useState<MembroOpcaoConta[]>([]);
+  const [membersError, setMembersError] = useState<string | null>(null);
+  const [loadingMembers, setLoadingMembers] = useState(true);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [loading, setLoading] = useState(isEditing);
   const [saving, setSaving] = useState(false);
@@ -105,6 +117,15 @@ export function AccountForm({ onNavigate, contaId }: AccountFormProps) {
       cancelled = true;
     };
   }, [contaId, isEditing]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingMembers(true); setMembersError(null);
+    listarResponsaveisConta().then(data => { if (!cancelled) setMembers(data); })
+      .catch(err => { if (!cancelled) setMembersError(err instanceof Error ? err.message : 'Não foi possível carregar os responsáveis.'); })
+      .finally(() => { if (!cancelled) setLoadingMembers(false); });
+    return () => { cancelled = true; };
+  }, []);
 
   const updateField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -286,6 +307,17 @@ export function AccountForm({ onNavigate, contaId }: AccountFormProps) {
                     O saldo inicial não é alterado na edição; o saldo atual é atualizado pelas movimentações.
                   </p>
                 )}
+              </div>
+
+              <div className="space-y-2 md:col-span-2">
+                <label htmlFor="account-responsavel" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Responsável (opcional)</label>
+                <select id="account-responsavel" value={form.idMembroResponsavel} onChange={e => updateField('idMembroResponsavel', e.target.value)} disabled={loadingMembers || saving || !!membersError}
+                  className="w-full bg-slate-50 border-2 border-transparent rounded-xl py-4 px-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 outline-none disabled:opacity-60">
+                  <option value="">{loadingMembers ? 'Carregando membros...' : 'Sem responsável'}</option>
+                  {form.idMembroResponsavel && !members.some(member => String(member.id) === form.idMembroResponsavel) && <option value={form.idMembroResponsavel}>{form.nomeMembroResponsavel || 'Membro vinculado'} (vínculo atual)</option>}
+                  {members.map(member => <option key={member.id} value={member.id}>{member.nome}</option>)}
+                </select>
+                {membersError ? <p role="alert" className="text-xs text-rose-600">{membersError} O responsável atual será preservado.</p> : <p className="text-xs text-slate-400">Selecione um membro ativo do grupo familiar ou deixe sem responsável.</p>}
               </div>
 
               <div className="flex items-center gap-3 md:col-span-2 pt-2">

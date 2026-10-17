@@ -1,3 +1,4 @@
+import { podeAcessarTela } from '../lib/access';
 import React, { useState } from 'react';
 import { 
   Building2, 
@@ -48,13 +49,13 @@ export function Accounts({ onNavigate }: AccountsProps) {
           <h2 className="text-4xl font-display font-extrabold text-slate-900 tracking-tight">Contas Bancárias</h2>
           <p className="text-slate-500 mt-1">Gerencie suas conexões institucionais e saldos em tempo real.</p>
         </div>
-        <button 
+        {podeAcessarTela('register_account') && <button
           onClick={() => onNavigate('register_account')}
           className="flex items-center gap-2 bg-blue-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-100 active:scale-95"
         >
           <Plus size={20} strokeWidth={3} />
           <span>Cadastrar Conta</span>
-        </button>
+        </button>}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -121,13 +122,13 @@ export function Accounts({ onNavigate }: AccountsProps) {
                 </p>
               </div>
 
-              <button 
+              {podeAcessarTela('register_account') && <button
                 onClick={() => onNavigate('register_account')}
                 className="w-full bg-white text-slate-900 font-black py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-slate-100 transition-all active:scale-95 shadow-lg shadow-white/5"
               >
                 <span>Conectar Agora</span>
                 <ArrowRight size={18} />
-              </button>
+              </button>}
 
               <div className="pt-4 border-t border-white/10 flex items-center justify-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
                 <Shield size={12} />

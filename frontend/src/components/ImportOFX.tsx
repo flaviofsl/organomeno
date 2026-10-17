@@ -1,3 +1,4 @@
+import { pode } from '../lib/access';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Upload,
@@ -24,6 +25,7 @@ import {
 const PAGE_SIZE = 10;
 
 export function ImportOFX() {
+  const importInFlight = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [accounts, setAccounts] = useState<Conta[]>([]);
@@ -106,6 +108,7 @@ export function ImportOFX() {
   }, [selectedAccountId]);
 
   const handleFileInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (!pode('importacoes:escrever')) return;
     const file = event.target.files?.[0];
     if (file) {
       void processFile(file);
@@ -127,6 +130,7 @@ export function ImportOFX() {
     event.preventDefault();
     setIsDragging(false);
 
+    if (!pode('importacoes:escrever')) return;
     const file = event.dataTransfer.files?.[0];
     if (file) {
       void processFile(file);
@@ -134,7 +138,8 @@ export function ImportOFX() {
   };
 
   const handleFinalizeImport = async () => {
-    if (!selectedFile || !selectedAccountId || !preview) return;
+    if (importInFlight.current || !selectedFile || !selectedAccountId || !preview) return;
+    importInFlight.current = true;
 
     setIsImporting(true);
     setUploadError(null);
@@ -146,6 +151,7 @@ export function ImportOFX() {
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'Erro ao importar o arquivo OFX.');
     } finally {
+      importInFlight.current = false;
       setIsImporting(false);
     }
   };
@@ -181,6 +187,9 @@ export function ImportOFX() {
             <div>
               <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-6">TARGET ACCOUNT</h3>
               <div className="space-y-4">
+                <p className="text-xs text-slate-500">
+                  Transações já importadas nesta conta serão ignoradas, mesmo ao reenviar o arquivo com outro nome.
+                </p>
                 <label className="text-sm font-bold text-slate-900">Select Account</label>
                 <div className="relative group">
                   <select
@@ -221,6 +230,7 @@ export function ImportOFX() {
 
           <input
             ref={fileInputRef}
+            disabled={!pode('importacoes:escrever')}
             type="file"
             accept=".ofx,.qfx,application/x-ofx,application/vnd.intu.qfx"
             className="hidden"
@@ -229,12 +239,13 @@ export function ImportOFX() {
 
           <div
             role="button"
-            tabIndex={0}
-            onClick={() => !isPreviewLoading && !isImporting && fileInputRef.current?.click()}
+            tabIndex={pode('importacoes:escrever') ? 0 : -1}
+            aria-disabled={!pode('importacoes:escrever')}
+            onClick={() => pode('importacoes:escrever') && !isPreviewLoading && !isImporting && fileInputRef.current?.click()}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
-                if (!isPreviewLoading && !isImporting) {
+                if (pode('importacoes:escrever') && !isPreviewLoading && !isImporting) {
                   fileInputRef.current?.click();
                 }
               }
@@ -306,14 +317,14 @@ export function ImportOFX() {
                   )}
                 </p>
               </div>
-              <button
+              {pode('importacoes:escrever') && <button
                 onClick={() => void handleFinalizeImport()}
                 disabled={!preview || !selectedFile || isImporting || isPreviewLoading}
                 className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-8 py-2.5 rounded-lg font-bold text-sm transition-all shadow-md shadow-blue-100 flex items-center gap-2"
               >
                 {isImporting && <Loader2 size={16} className="animate-spin" />}
                 Finalize Import
-              </button>
+              </button>}
             </div>
 
             <div className="overflow-x-auto flex-1">

@@ -1,26 +1,22 @@
+import { EntryFilters, useEntryFilters } from './EntryFilters';
+import { podeAcessarTela } from '../lib/access';
 import React, { useState, useEffect } from 'react';
 import { 
   ArrowDownLeft, 
   Plus, 
-  Search, 
   Edit2, 
-  ChevronRight,
-  TrendingDown,
-  Tag,
-  Calendar,
   AlertCircle,
   Loader2
 } from 'lucide-react';
-import { cn, formatCurrency, formatDate } from '../lib/utils';
+import { formatCurrency, formatDate } from '../lib/utils';
 import { Screen } from '../types';
-import { listarLancamentos, Lancamento, DEFAULT_FAMILY_GROUP_ID } from '../lib/api';
+import { listarLancamentos, Lancamento, grupoFamiliarAtual } from '../lib/api';
 
 interface ExpenseListProps {
   onNavigate: (screen: Screen) => void;
 }
 
 export function ExpenseList({ onNavigate }: ExpenseListProps) {
-  const [searchTerm, setSearchTerm] = useState('');
   const [expenses, setExpenses] = useState<Lancamento[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +28,7 @@ export function ExpenseList({ onNavigate }: ExpenseListProps) {
       setLoading(true);
       setError(null);
       try {
-        const data = await listarLancamentos(DEFAULT_FAMILY_GROUP_ID, 'DESPESA');
+        const data = await listarLancamentos(grupoFamiliarAtual(), 'DESPESA');
         if (!cancelled) {
           setExpenses(data);
         }
@@ -53,10 +49,8 @@ export function ExpenseList({ onNavigate }: ExpenseListProps) {
     };
   }, []);
 
-  const filtered = expenses.filter(t => 
-    t.descricao.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    (t.nomeCategoria && t.nomeCategoria.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const filters = useEntryFilters(expenses);
+  const { filtered } = filters;
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-12 font-sans">
@@ -65,26 +59,17 @@ export function ExpenseList({ onNavigate }: ExpenseListProps) {
           <h2 className="text-4xl font-display font-black text-slate-900 tracking-tight">Despesas</h2>
           <p className="text-slate-500 mt-1">Controle rigoroso de gastos e saídas do orçamento familiar.</p>
         </div>
-        <button 
+        {podeAcessarTela('register_expense') && <button
           onClick={() => onNavigate('register_expense')}
           className="flex items-center gap-2 bg-rose-600 text-white px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-rose-700 transition-all shadow-xl shadow-rose-100 active:scale-95"
         >
           <Plus size={18} strokeWidth={3} />
           <span>Nova Despesa</span>
-        </button>
+        </button>}
       </div>
 
       <div className="space-y-6">
-        <div className="relative group max-w-md">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={20} />
-          <input 
-            type="text" 
-            placeholder="Pesquisar por descrição ou categoria..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-white border-2 border-slate-100 rounded-2xl py-4 pl-12 pr-4 text-sm font-bold text-slate-900 focus:border-blue-600 outline-none transition-all shadow-sm"
-          />
-        </div>
+        <EntryFilters filters={filters} />
 
         {loading && (
           <div className="flex flex-col items-center justify-center py-20 gap-3 text-slate-400">
@@ -144,12 +129,12 @@ export function ExpenseList({ onNavigate }: ExpenseListProps) {
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex justify-end gap-2">
-                            <button 
+                            {podeAcessarTela('register_expense') && <button
                               onClick={() => onNavigate('register_expense')}
                               className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
                             >
                               <Edit2 size={16} />
-                            </button>
+                            </button>}
                           </div>
                         </td>
                       </tr>

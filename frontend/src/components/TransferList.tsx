@@ -1,3 +1,4 @@
+import { podeAcessarTela } from '../lib/access';
 import React, { useEffect, useState } from 'react';
 import {
   Plus,
@@ -68,14 +69,14 @@ export function TransferList({ onNavigate }: TransferListProps) {
             Registre movimentações entre suas contas e acompanhe o histórico.
           </p>
         </div>
-        <button
+        {podeAcessarTela('transfer_form') && <button
           type="button"
           onClick={() => onNavigate('transfer_form')}
           className="flex items-center gap-2 bg-slate-900 text-white px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-slate-800 transition-all shadow-xl active:scale-95"
         >
           <Plus size={18} strokeWidth={3} />
           <span>Nova Transferência</span>
-        </button>
+        </button>}
       </div>
 
       <div className="space-y-6">
@@ -110,13 +111,13 @@ export function TransferList({ onNavigate }: TransferListProps) {
         {!loading && !error && filteredTransfers.length === 0 && (
           <div className="text-center py-16 text-slate-400 harmony-card bg-white border border-slate-100">
             <p className="text-sm font-bold">Nenhuma transferência cadastrada.</p>
-            <button
+            {podeAcessarTela('transfer_form') && <button
               type="button"
               onClick={() => onNavigate('transfer_form')}
               className="mt-4 text-blue-600 font-black text-xs uppercase tracking-widest hover:underline"
             >
               Cadastrar primeira transferência
-            </button>
+            </button>}
           </div>
         )}
 
@@ -191,14 +192,14 @@ export function TransferList({ onNavigate }: TransferListProps) {
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex justify-end">
-                          <button
+                          {podeAcessarTela('transfer_form') && <button
                             type="button"
                             onClick={() => onNavigate('transfer_form', { id: String(transfer.id) })}
                             className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
                             title="Editar transferência"
                           >
                             <Edit2 size={16} />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>

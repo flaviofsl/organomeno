@@ -5,7 +5,7 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "CATEGORIAS", schema = "dbo")
+@Table(name = "CATEGORIAS")
 public class Categoria extends PanacheEntityBase {
 
     @Id
@@ -16,6 +16,13 @@ public class Categoria extends PanacheEntityBase {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ID_GRUPO_FAMILIAR")
     private GrupoFamiliar grupoFamiliar;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ID_CATEGORIA_PAI")
+    private Categoria categoriaPai;
+
+    public Categoria getCategoriaPai() { return categoriaPai; }
+    public void setCategoriaPai(Categoria categoriaPai) { this.categoriaPai = categoriaPai; }
 
     @Column(name = "NOME", nullable = false)
     private String nome;

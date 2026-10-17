@@ -11,10 +11,16 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.UUID;
 
 @ApplicationScoped
 public class AutenticacaoServiceImpl implements AutenticacaoService {
+
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject br.com.organomeno.seguranca.PerfilService perfis;
+    @Inject br.com.organomeno.seguranca.SessaoService sessoes;
+    @Inject jakarta.persistence.EntityManager em;
 
     @Inject
     UsuarioRepository usuarioRepository;
@@ -24,6 +30,58 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
 
     @Inject
     TokenRepository tokenRepository;
+
+    @Override
+    @Transactional
+    public java.util.List<UsuarioDTO> listarUsuarios() {
+        return usuarioRepository.list("grupoFamiliar.id = ?1 order by nome", acesso.grupoId())
+                .stream().map(this::toDTO).toList();
+    }
+
+    @Override
+    @Transactional
+    public UsuarioDTO buscarUsuario(Long id) {
+        return toDTO(usuarioDoGrupo(id));
+    }
+
+    @Override
+    @Transactional
+    public UsuarioDTO atualizarUsuario(Long id, CadastroUsuarioDTO dto) {
+        Usuario usuario = usuarioDoGrupo(id);
+        em.lock(usuario.getGrupoFamiliar(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        if (usuario.getPerfil() == null) usuario.setPerfil(perfis.padrao(usuario.getGrupoFamiliar(), usuario.getPapel()));
+        acesso.exigirDelegacao(usuario.getPerfil().getPermissoes());
+        if (dto.getNome() == null || dto.getNome().isBlank()) {
+            throw new IllegalArgumentException("Nome é obrigatório.");
+        }
+        if (dto.getEmail() == null || dto.getEmail().isBlank()) {
+            throw new IllegalArgumentException("Email é obrigatório.");
+        }
+        String email = dto.getEmail().trim().toLowerCase(Locale.ROOT);
+        if (usuarioRepository.count("email = ?1 and id <> ?2", email, id) > 0) {
+            throw new IllegalArgumentException("Email já cadastrado.");
+        }
+        if (dto.getSenha() != null && !dto.getSenha().isEmpty()) {
+            if (dto.getSenha().length() < 6) {
+                throw new IllegalArgumentException("Senha deve ter no mínimo 6 caracteres.");
+            }
+            if (!dto.getSenha().equals(dto.getConfirmacaoSenha())) {
+                throw new IllegalArgumentException("Senha e confirmação não conferem.");
+            }
+            usuario.setSenhaHash(hashSenha(dto.getSenha()));
+            sessoes.revogarUsuario(id);
+        }
+        if (dto.getIdPerfil() != null && (usuario.getPerfil() == null || !dto.getIdPerfil().equals(usuario.getPerfil().getId()))) {
+            if (id.equals(acesso.usuarioId())) throw new IllegalArgumentException("Você não pode alterar seu próprio perfil.");
+            var perfil = perfilParaUsuario(dto.getIdPerfil());
+            usuario.setPerfil(perfil);
+            usuario.setPapel(perfil.getCodigoSistema() == null ? "CUSTOM" : perfil.getCodigoSistema());
+        }
+        usuario.setNome(dto.getNome().trim());
+        usuario.setEmail(email);
+        usuarioRepository.flush();
+        return toDTO(usuario);
+    }
 
     @Override
     @Transactional
@@ -40,7 +98,8 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
         if (!dto.getSenha().equals(dto.getConfirmacaoSenha())) {
             throw new IllegalArgumentException("Senha e confirmação não conferem.");
         }
-        if (usuarioRepository.existsByEmail(dto.getEmail())) {
+        String email = dto.getEmail().toLowerCase(Locale.ROOT).trim();
+        if (usuarioRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("Email já cadastrado.");
         }
 
@@ -60,10 +119,12 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
 
         Usuario usuario = new Usuario();
         usuario.setNome(dto.getNome());
-        usuario.setEmail(dto.getEmail().toLowerCase().trim());
+        usuario.setEmail(email);
         usuario.setSenhaHash(hashSenha(dto.getSenha()));
         usuario.setGrupoFamiliar(grupo);
         usuario.setPapel(papel);
+        inicializarPerfis(grupo);
+        usuario.setPerfil(perfis.padrao(grupo, papel));
         usuario.setStatus("ATIVO");
         usuario.setAtivo(true);
 
@@ -90,10 +151,13 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
         usuario.setUltimoAcesso(LocalDateTime.now());
         usuarioRepository.persist(usuario);
 
-        // Token simples Base64 — substituir por JWT quando quarkus-smallrye-jwt for adicionado
-        String token = Base64.getEncoder().encodeToString(
-                (usuario.getId() + ":" + usuario.getGrupoFamiliar().getId() + ":" + UUID.randomUUID())
-                        .getBytes(StandardCharsets.UTF_8));
+        if (!"ATIVO".equals(usuario.getStatus()) || !Boolean.TRUE.equals(usuario.getGrupoFamiliar().getAtivo())) {
+            throw new IllegalArgumentException("Credenciais inválidas.");
+        }
+        inicializarPerfis(usuario.getGrupoFamiliar());
+        if (usuario.getPerfil() == null) usuario.setPerfil(perfis.padrao(usuario.getGrupoFamiliar(), usuario.getPapel()));
+        if (!usuario.getPerfil().isAtivo()) throw new IllegalArgumentException("Perfil de acesso inativo.");
+        String token = sessoes.criar(usuario);
 
         return new TokenAcessoDTO(token, toDTO(usuario));
     }
@@ -132,8 +196,92 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
 
         token.getUsuario().setSenhaHash(hashSenha(novaSenha));
         token.setUsado(true);
+        sessoes.revogarUsuario(token.getUsuario().getId());
         usuarioRepository.persist(token.getUsuario());
         tokenRepository.persist(token);
+    }
+
+    private Usuario usuarioDoGrupo(Long id) {
+        return usuarioRepository.find("id = ?1 and grupoFamiliar.id = ?2", id, acesso.grupoId())
+                .firstResultOptional().orElseThrow(() -> new jakarta.ws.rs.NotFoundException("Usuário não encontrado."));
+    }
+
+    private void inicializarPerfis(GrupoFamiliar grupo) {
+        perfis.padrao(grupo, "ADMIN");
+        perfis.padrao(grupo, "MEMBRO");
+        perfis.padrao(grupo, "VISUALIZADOR");
+        // Migração compatível: preserva os papéis dos usuários anteriores ao RBAC.
+        for (Usuario usuario : usuarioRepository.list("grupoFamiliar.id = ?1 and perfil is null", grupo.getId())) {
+            if (java.util.Set.of("ADMIN", "MEMBRO", "VISUALIZADOR").contains(usuario.getPapel())) {
+                usuario.setPerfil(perfis.padrao(grupo, usuario.getPapel()));
+            }
+        }
+    }
+
+    private br.com.organomeno.seguranca.Perfil perfilParaUsuario(Long id) {
+        var perfil = perfis.buscarDoGrupo(id, acesso.grupoId());
+        if (!perfil.isAtivo()) throw new IllegalArgumentException("Selecione um perfil ativo.");
+        acesso.exigirDelegacao(perfil.getPermissoes());
+        return perfil;
+    }
+
+    @Override
+    @Transactional
+    public UsuarioDTO criarUsuarioInterno(CadastroUsuarioDTO dto) {
+        if (dto == null || dto.getNome() == null || dto.getNome().isBlank()) throw new IllegalArgumentException("Nome é obrigatório.");
+        if (dto.getEmail() == null || dto.getEmail().isBlank()) throw new IllegalArgumentException("Email é obrigatório.");
+        if (dto.getSenha() == null || dto.getSenha().length() < 6) throw new IllegalArgumentException("Senha deve ter no mínimo 6 caracteres.");
+        if (!dto.getSenha().equals(dto.getConfirmacaoSenha())) throw new IllegalArgumentException("Senha e confirmação não conferem.");
+        String email = dto.getEmail().trim().toLowerCase(Locale.ROOT);
+        if (usuarioRepository.existsByEmail(email)) throw new IllegalArgumentException("Email já cadastrado.");
+        GrupoFamiliar grupo = em.find(GrupoFamiliar.class, acesso.grupoId(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        var perfil = perfilParaUsuario(dto.getIdPerfil());
+        Usuario usuario = new Usuario();
+        usuario.setGrupoFamiliar(grupo);
+        usuario.setPerfil(perfil);
+        usuario.setNome(dto.getNome().trim());
+        usuario.setEmail(email);
+        usuario.setSenhaHash(hashSenha(dto.getSenha()));
+        usuario.setPapel(perfil.getCodigoSistema() == null ? "CUSTOM" : perfil.getCodigoSistema());
+        usuarioRepository.persistAndFlush(usuario);
+        return toDTO(usuario);
+    }
+
+    @Override
+    @Transactional
+    public UsuarioDTO usuarioAtual() { return toDTO(usuarioDoGrupo(acesso.usuarioId())); }
+
+    @Override
+    @Transactional
+    public UsuarioDTO atualizarMinhaConta(AtualizarMinhaContaDTO dto) {
+        Usuario usuario = usuarioDoGrupo(acesso.usuarioId());
+        if (dto == null || dto.nome() == null || dto.nome().isBlank() || dto.nome().trim().length() > 255) {
+            throw new IllegalArgumentException("Informe um nome com até 255 caracteres.");
+        }
+        if (dto.email() == null || !dto.email().trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$") || dto.email().trim().length() > 255) {
+            throw new IllegalArgumentException("Informe um e-mail válido.");
+        }
+        String email = dto.email().trim().toLowerCase(Locale.ROOT);
+        boolean alterarSenha = dto.novaSenha() != null && !dto.novaSenha().isEmpty();
+        if (!email.equals(usuario.getEmail()) || alterarSenha) {
+            if (dto.senhaAtual() == null || !java.security.MessageDigest.isEqual(
+                    hashSenha(dto.senhaAtual()).getBytes(StandardCharsets.UTF_8), usuario.getSenhaHash().getBytes(StandardCharsets.UTF_8))) {
+                throw new IllegalArgumentException("Senha atual incorreta.");
+            }
+        }
+        if (usuarioRepository.count("email = ?1 and id <> ?2", email, usuario.getId()) > 0) {
+            throw new IllegalArgumentException("Email já cadastrado.");
+        }
+        if (alterarSenha) {
+            if (dto.novaSenha().length() < 6) throw new IllegalArgumentException("Nova senha deve ter no mínimo 6 caracteres.");
+            if (!dto.novaSenha().equals(dto.confirmacaoSenha())) throw new IllegalArgumentException("Senha e confirmação não conferem.");
+            usuario.setSenhaHash(hashSenha(dto.novaSenha()));
+            sessoes.revogarUsuario(usuario.getId());
+        }
+        usuario.setNome(dto.nome().trim());
+        usuario.setEmail(email);
+        usuarioRepository.flush();
+        return toDTO(usuario);
     }
 
     private UsuarioDTO toDTO(Usuario u) {
@@ -142,6 +290,11 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
         dto.setNome(u.getNome());
         dto.setEmail(u.getEmail());
         dto.setPapel(u.getPapel());
+        if (u.getPerfil() != null) {
+            dto.setIdPerfil(u.getPerfil().getId());
+            dto.setNomePerfil(u.getPerfil().getNome());
+            dto.setPermissoes(u.getPerfil().isAtivo() ? java.util.Set.copyOf(u.getPerfil().getPermissoes()) : java.util.Set.of());
+        }
         dto.setStatus(u.getStatus());
         dto.setAtivo(u.getAtivo());
         dto.setDataCriacao(u.getDataCriacao());

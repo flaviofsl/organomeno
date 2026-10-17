@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ChevronLeft, 
-  UserPlus, 
+  UserPlus,
+  Users,
   ShieldCheck, 
   Baby, 
   User, 
@@ -12,21 +13,39 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Screen } from '../types';
-import { criarMembro, DEFAULT_FAMILY_GROUP_ID } from '../lib/api';
+import { criarMembro, atualizarMembro, buscarMembroPorId, MembroFamilia, grupoFamiliarAtual } from '../lib/api';
 
 interface AddFamilyMemberProps {
+  membroId?: number;
   onNavigate: (screen: Screen) => void;
 }
 
-export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
+export function AddFamilyMember({ onNavigate, membroId }: AddFamilyMemberProps) {
+  const editing = membroId != null;
+  const [loading, setLoading] = useState(editing);
+  const [originalMember, setOriginalMember] = useState<MembroFamilia | null>(null);
   const [name, setName] = useState('');
-  const [role, setRole] = useState<'Parent' | 'Child' | 'Dependent'>('Child');
+  const [role, setRole] = useState<'Parent' | 'CoProvider' | 'Child' | 'Dependent'>('Child');
   const [email, setEmail] = useState('');
   const [rendaMensal, setRendaMensal] = useState('0');
   const [orcamentoMensal, setOrcamentoMensal] = useState('0');
   const [isSending, setIsSending] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (membroId == null) return;
+    let disposed = false;
+    setLoading(true); setError(null);
+    buscarMembroPorId(membroId).then(member => {
+      if (disposed) return;
+      setOriginalMember(member); setName(member.nome);
+      setRendaMensal(String(member.rendaMensal ?? 0)); setOrcamentoMensal(String(member.orcamentoMensal ?? 0));
+      setRole(member.papelFinanceiro === 'PROVEDOR_PRINCIPAL' ? 'Parent' : member.papelFinanceiro === 'CO_PROVEDOR' ? 'CoProvider' : 'Child');
+    }).catch(err => { if (!disposed) setError(err instanceof Error ? err.message : 'Não foi possível carregar o membro.'); })
+      .finally(() => { if (!disposed) setLoading(false); });
+    return () => { disposed = true; };
+  }, [membroId]);
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,24 +56,34 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
       let papelFinanceiro = 'DEPENDENTE';
       if (role === 'Parent') {
         papelFinanceiro = 'PROVEDOR_PRINCIPAL';
+      } else if (role === 'CoProvider') {
+        papelFinanceiro = 'CO_PROVEDOR';
       }
 
-      await criarMembro({
-        nome: name,
-        idGrupoFamiliar: DEFAULT_FAMILY_GROUP_ID,
+      const payload = {
+        ...originalMember,
+        nome: name.trim(),
+        idGrupoFamiliar: grupoFamiliarAtual(),
         papelFinanceiro,
         rendaMensal: Number(rendaMensal) || 0,
         orcamentoMensal: Number(orcamentoMensal) || 0,
-        ativo: true
-      });
-
-      setShowSuccess(true);
+        ativo: originalMember?.ativo ?? true
+      };
+      if (membroId != null) {
+        await atualizarMembro(membroId, payload);
+        onNavigate('family');
+      } else {
+        await criarMembro(payload);
+        setShowSuccess(true);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao cadastrar membro.');
     } finally {
       setIsSending(false);
     }
   };
+
+  if (loading) return <div className="flex items-center justify-center gap-3 py-20 text-slate-500"><span className="animate-pulse">Carregando membro...</span></div>;
 
   if (showSuccess) {
     return (
@@ -90,8 +119,8 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
           <ChevronLeft size={24} />
         </button>
         <div>
-          <h2 className="text-2xl font-display font-black text-slate-900 tracking-tight">Adicionar Membro</h2>
-          <p className="text-sm font-medium text-slate-500">Cadastre um novo integrante para o seu núcleo familiar.</p>
+          <h2 className="text-2xl font-display font-black text-slate-900 tracking-tight">{editing ? 'Editar Membro' : 'Adicionar Membro'}</h2>
+          <p className="text-sm font-medium text-slate-500">{editing ? 'Atualize os dados do integrante do seu núcleo familiar.' : 'Cadastre um novo integrante para o seu núcleo familiar.'}</p>
         </div>
       </div>
 
@@ -101,13 +130,14 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
             <div className="space-y-6">
               {/* Name */}
               <div className="space-y-2">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">NOME COMPLETO</label>
+                <label htmlFor="member-name" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">NOME COMPLETO</label>
                 <div className="relative group">
                   <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={18} />
                   <input 
                     required
                     type="text" 
                     placeholder="Ex: João Silva"
+                    id="member-name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     className="w-full bg-slate-50 border-2 border-transparent rounded-xl py-4 pl-12 pr-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-all"
@@ -115,8 +145,8 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
                 </div>
               </div>
 
-              {/* Email */}
-              <div className="space-y-2">
+              {/* E-mail é exibido somente no fluxo de inclusão. */}
+              {!editing && <div className="space-y-2">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">E-MAIL DO CONVIDADO</label>
                 <div className="relative group">
                   <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-blue-600 transition-colors" size={18} />
@@ -129,19 +159,20 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
                     className="w-full bg-slate-50 border-2 border-transparent rounded-xl py-4 pl-12 pr-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-all"
                   />
                 </div>
-              </div>
+              </div>}
 
               {/* Financial Inputs */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">RENDA MENSAL</label>
+                  <label htmlFor="member-income" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">RENDA MENSAL</label>
                   <div className="relative group">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">$</span>
                     <input 
                       type="number"
                       step="0.01" 
                       placeholder="0.00"
-                      value={rendaMensal}
+                      id="member-income"
+                    value={rendaMensal}
                       onChange={(e) => setRendaMensal(e.target.value)}
                       className="w-full bg-slate-50 border-2 border-transparent rounded-xl py-4 pl-8 pr-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-all"
                     />
@@ -149,14 +180,15 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">ORÇAMENTO MENSAL (LIMITE)</label>
+                  <label htmlFor="member-budget" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">ORÇAMENTO MENSAL (LIMITE)</label>
                   <div className="relative group">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">$</span>
                     <input 
                       type="number" 
                       step="0.01"
                       placeholder="0.00"
-                      value={orcamentoMensal}
+                      id="member-budget"
+                    value={orcamentoMensal}
                       onChange={(e) => setOrcamentoMensal(e.target.value)}
                       className="w-full bg-slate-50 border-2 border-transparent rounded-xl py-4 pl-8 pr-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-all"
                     />
@@ -167,15 +199,17 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
               {/* Role Selection */}
               <div className="space-y-3">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">PAPEL NO NÚCLEO</label>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   {[
                     { id: 'Parent', label: 'Provedor', icon: ShieldCheck, desc: 'Gestor master' },
+                    { id: 'CoProvider', label: 'Co-provedor', icon: Users, desc: 'Contribuição compartilhada' },
                     { id: 'Child', label: 'Dependente', icon: Baby, desc: 'Gestão tutelada' },
                     { id: 'Dependent', label: 'Agregado', icon: User, desc: 'Acesso leitura' },
                   ].map((item) => (
                     <button
                       key={item.id}
                       type="button"
+                      aria-pressed={role === item.id}
                       onClick={() => setRole(item.id as any)}
                       className={cn(
                         "flex flex-col items-center justify-center p-4 rounded-2xl border-2 transition-all space-y-2 text-center",
@@ -204,7 +238,7 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
 
             <button 
               type="submit"
-              disabled={isSending}
+              disabled={isSending || (editing && !originalMember)}
               className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-100 disabled:text-slate-400 text-white font-black py-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-xl active:scale-95 uppercase tracking-widest text-xs"
             >
               {isSending ? (
@@ -212,7 +246,7 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
               ) : (
                 <>
                   <Send size={18} />
-                  <span>Cadastrar Integrante</span>
+                  <span>{editing ? 'Salvar alterações' : 'Cadastrar Integrante'}</span>
                 </>
               )}
             </button>
@@ -226,6 +260,10 @@ export function AddFamilyMember({ onNavigate }: AddFamilyMemberProps) {
               <div className="space-y-1">
                 <p className="text-xs font-bold text-blue-900">Provedor</p>
                 <p className="text-[11px] font-medium text-blue-700 leading-relaxed">Pode visualizar todas as contas, cadastrar membros e gerenciar o orçamento global do núcleo.</p>
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-blue-900">Co-provedor</p>
+                <p className="text-[11px] font-medium text-blue-700 leading-relaxed">Contribui com renda e compartilha as responsabilidades financeiras do núcleo familiar.</p>
               </div>
               <div className="space-y-1">
                 <p className="text-xs font-bold text-blue-900">Dependente</p>

@@ -1,3 +1,5 @@
+import { pode } from '../lib/access';
+import { podeAcessarTela } from '../lib/access';
 import React, { useState, useEffect } from 'react';
 import { 
   Tag, 
@@ -89,13 +91,13 @@ export function CategoryList({ onNavigate }: CategoryListProps) {
           <h2 className="text-4xl font-display font-black text-slate-900 tracking-tight">Categorias</h2>
           <p className="text-slate-500 mt-1">Gerencie a classificação de suas receitas e despesas.</p>
         </div>
-        <button 
+        {podeAcessarTela('category_form') && <button
           onClick={() => onNavigate('category_form')}
           className="flex items-center gap-2 bg-blue-600 text-white px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-blue-700 transition-all shadow-xl shadow-blue-100 active:scale-95"
         >
           <Plus size={18} strokeWidth={3} />
           <span>Cadastrar Categoria</span>
-        </button>
+        </button>}
       </div>
 
       <div className="space-y-6">
@@ -127,13 +129,13 @@ export function CategoryList({ onNavigate }: CategoryListProps) {
         {!loading && !error && filteredCategories.length === 0 && (
           <div className="text-center py-16 text-slate-400">
             <p className="text-sm font-bold">Nenhuma categoria cadastrada.</p>
-            <button
+            {podeAcessarTela('category_form') && <button
               type="button"
               onClick={() => onNavigate('category_form')}
               className="mt-4 text-blue-600 font-black text-xs uppercase tracking-widest hover:underline"
             >
               Cadastrar primeira categoria
-            </button>
+            </button>}
           </div>
         )}
 
@@ -171,20 +173,20 @@ export function CategoryList({ onNavigate }: CategoryListProps) {
 
                 <div className="mt-8 pt-6 border-t border-slate-50 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <button 
+                    {podeAcessarTela('category_form') && <button
                       onClick={() => onNavigate('category_form', { id: category.id })}
                       className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
                       title="Editar"
                     >
                       <Edit2 size={16} />
-                    </button>
-                    <button 
+                    </button>}
+                    {pode('categorias:escrever') && <button
                       onClick={() => handleDelete(category.id)}
                       className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
                       title="Excluir"
                     >
                       <Trash2 size={16} />
-                    </button>
+                    </button>}
                   </div>
                   <ChevronRight size={18} className="text-slate-300 group-hover:text-blue-600 group-hover:translate-x-1 transition-all" />
                 </div>

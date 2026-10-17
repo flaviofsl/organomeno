@@ -33,6 +33,10 @@ public class Usuario extends PanacheEntityBase {
     @JoinColumn(name = "ID_GRUPO_FAMILIAR", nullable = false)
     private GrupoFamiliar grupoFamiliar;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ID_PERFIL")
+    private br.com.organomeno.seguranca.Perfil perfil;
+
     @Column(name = "NOME", nullable = false)
     private String nome;
 

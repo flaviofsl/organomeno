@@ -24,7 +24,7 @@ import {
   Categoria, 
   MembroFamilia, 
   Lancamento,
-  DEFAULT_FAMILY_GROUP_ID 
+  grupoFamiliarAtual
 } from '../lib/api';
 
 interface RegisterEntryProps {
@@ -34,12 +34,9 @@ interface RegisterEntryProps {
 
 export function RegisterEntry({ onNavigate, defaultType = 'expense' }: RegisterEntryProps) {
   const [type, setType] = useState<'income' | 'expense'>(defaultType);
-  const [amount, setAmount] = useState('125.50');
-  const [description, setDescription] = useState('Whole Foods Market');
-  const [date, setDate] = useState(() => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
-  });
+  const [amount, setAmount] = useState('');
+  const [description, setDescription] = useState('');
+  const [date, setDate] = useState('');
   const [isRecurring, setIsRecurring] = useState(false);
   const [frequency, setFrequency] = useState('monthly');
   const [endDate, setEndDate] = useState('');
@@ -69,8 +66,8 @@ export function RegisterEntry({ onNavigate, defaultType = 'expense' }: RegisterE
         const [loadedAccounts, loadedCategories, loadedMembers, loadedRecent] = await Promise.all([
           listarContas(true),
           listarCategorias(),
-          listarMembros(DEFAULT_FAMILY_GROUP_ID),
-          listarLancamentos(DEFAULT_FAMILY_GROUP_ID)
+          listarMembros(grupoFamiliarAtual()),
+          listarLancamentos(grupoFamiliarAtual())
         ]);
 
         if (!cancelled) {
@@ -78,13 +75,6 @@ export function RegisterEntry({ onNavigate, defaultType = 'expense' }: RegisterE
           setCategories(loadedCategories);
           setMembers(loadedMembers);
           setRecentEntries(loadedRecent.slice(0, 4));
-
-          if (loadedAccounts.length > 0) {
-            setSelectedAccountId(String(loadedAccounts[0].id));
-          }
-          if (loadedMembers.length > 0) {
-            setSelectedMemberId(String(loadedMembers[0].id));
-          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -103,19 +93,8 @@ export function RegisterEntry({ onNavigate, defaultType = 'expense' }: RegisterE
     };
   }, []);
 
-  // Filter categories by transaction type when it changes
-  useEffect(() => {
-    const initialFiltered = categories.filter(cat => 
-      type === 'income' 
-        ? (cat.tipo === 'RECEITA' || cat.tipo === 'AMBOS')
-        : (cat.tipo === 'DESPESA' || cat.tipo === 'AMBOS')
-    );
-    if (initialFiltered.length > 0) {
-      setSelectedCategoryId(String(initialFiltered[0].id));
-    } else {
-      setSelectedCategoryId('');
-    }
-  }, [type, categories]);
+  // Uma troca de tipo exige que a categoria seja escolhida novamente.
+  useEffect(() => { setSelectedCategoryId(''); }, [type]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,13 +103,22 @@ export function RegisterEntry({ onNavigate, defaultType = 'expense' }: RegisterE
     setSaving(true);
     setError(null);
     try {
-      const parsedAmount = Number(amount);
-      if (Number.isNaN(parsedAmount) || parsedAmount <= 0) {
-        throw new Error('Valor inválido.');
+      if (!date || !selectedAccountId || !selectedCategoryId) {
+        throw new Error('Informe a data, a conta bancária e a categoria.');
+      }
+      const enteredAmount = amount.trim();
+      const usesComma = enteredAmount.includes(',');
+      const validAmount = usesComma
+        ? /^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/.test(enteredAmount)
+        : /^\d+(?:\.\d{1,2})?$/.test(enteredAmount);
+      const normalizedAmount = usesComma ? enteredAmount.replace(/\./g, '').replace(',', '.') : enteredAmount;
+      const parsedAmount = Number(normalizedAmount);
+      if (!validAmount || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+        throw new Error('Informe um valor válido, como 155,34.');
       }
 
       await criarLancamento({
-        idGrupoFamiliar: DEFAULT_FAMILY_GROUP_ID,
+        idGrupoFamiliar: grupoFamiliarAtual(),
         idConta: Number(selectedAccountId),
         idCategoria: Number(selectedCategoryId),
         idMembro: selectedMemberId ? Number(selectedMemberId) : undefined,
@@ -215,13 +203,17 @@ export function RegisterEntry({ onNavigate, defaultType = 'expense' }: RegisterE
 
               {/* Amount */}
               <div className="space-y-3">
-                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 text-left block">VALOR</label>
+                <label htmlFor="entry-amount" className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 text-left block">VALOR</label>
                 <div className="relative group">
                   <div className="absolute left-6 top-1/2 -translate-y-1/2 text-2xl font-display font-black text-slate-400">
                     $
                   </div>
                   <input 
                     type="text" 
+                    id="entry-amount"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    required
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl py-6 pl-12 pr-6 text-2xl font-display font-black text-slate-900 focus:bg-white focus:border-brand-blue/20 transition-all outline-none"
@@ -232,10 +224,12 @@ export function RegisterEntry({ onNavigate, defaultType = 'expense' }: RegisterE
               {/* Row 1: Date & Account & Member */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 <div className="space-y-3">
-                  <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">DATA</label>
+                  <label htmlFor="entry-date" className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">DATA</label>
                   <div className="relative">
                     <input 
                       type="date" 
+                      id="entry-date"
+                      required
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
                       className="w-full bg-slate-50 border-2 border-slate-50 rounded-xl py-4 px-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-brand-blue/20 outline-none"
@@ -243,22 +237,26 @@ export function RegisterEntry({ onNavigate, defaultType = 'expense' }: RegisterE
                   </div>
                 </div>
                 <div className="space-y-3">
-                  <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">CONTA BANCÁRIA</label>
+                  <label htmlFor="entry-account" className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">CONTA BANCÁRIA</label>
                   <div className="relative group">
                     <select 
+                      id="entry-account"
+                      required
                       value={selectedAccountId}
                       onChange={(e) => setSelectedAccountId(e.target.value)}
                       className="w-full bg-slate-50 border-2 border-slate-50 rounded-xl py-4 px-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-brand-blue/20 outline-none appearance-none pr-10"
                     >
+                      <option value="" disabled>Selecione uma conta</option>
                       {accounts.map(acc => <option key={acc.id} value={acc.id}>{acc.nome} - {acc.banco}</option>)}
                     </select>
                     <ChevronDown size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover:text-slate-600 transition-colors" />
                   </div>
                 </div>
                 <div className="space-y-3">
-                  <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">MEMBRO RESPONSÁVEL</label>
+                  <label htmlFor="entry-member" className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">MEMBRO RESPONSÁVEL</label>
                   <div className="relative group">
                     <select 
+                      id="entry-member"
                       value={selectedMemberId}
                       onChange={(e) => setSelectedMemberId(e.target.value)}
                       className="w-full bg-slate-50 border-2 border-slate-50 rounded-xl py-4 px-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-brand-blue/20 outline-none appearance-none pr-10"
@@ -274,23 +272,28 @@ export function RegisterEntry({ onNavigate, defaultType = 'expense' }: RegisterE
               {/* Row 2: Category & Vendor */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div className="space-y-3">
-                  <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">CATEGORIA</label>
+                  <label htmlFor="entry-category" className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">CATEGORIA</label>
                   <div className="relative group">
                     <select 
+                      id="entry-category"
+                      required
                       value={selectedCategoryId}
                       onChange={(e) => setSelectedCategoryId(e.target.value)}
                       className="w-full bg-slate-50 border-2 border-slate-50 rounded-xl py-4 px-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-brand-blue/20 outline-none appearance-none pr-10"
                     >
+                      <option value="" disabled>Selecione uma categoria</option>
                       {filteredCategories.map(cat => <option key={cat.id} value={cat.id}>{cat.nome}</option>)}
                     </select>
                     <ChevronDown size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover:text-slate-600 transition-colors" />
                   </div>
                 </div>
                 <div className="space-y-3">
-                  <label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">DESCRIÇÃO / FORNECEDOR</label>
+                  <label htmlFor="entry-description" className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 block">DESCRIÇÃO / FORNECEDOR</label>
                   <input 
                     type="text" 
-                    value={description}
+                    id="entry-description"
+                      required
+                      value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     className="w-full bg-slate-50 border-2 border-slate-50 rounded-xl py-4 px-4 text-sm font-bold text-slate-900 focus:bg-white focus:border-brand-blue/20 outline-none"
                     placeholder="Descrição do lançamento"
