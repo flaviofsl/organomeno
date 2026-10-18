@@ -42,6 +42,8 @@ public class ReceitasRest {
             return response;
         } catch (IllegalArgumentException e) {
             throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
+        } catch (jakarta.ws.rs.WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
         }
@@ -56,6 +58,8 @@ public class ReceitasRest {
             return Response.ok(atualizada).build();
         } catch (IllegalArgumentException e) {
             throw new WebApplicationException(e.getMessage(), Response.Status.NOT_FOUND);
+        } catch (jakarta.ws.rs.WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
         }
@@ -67,6 +71,8 @@ public class ReceitasRest {
         try {
             receitasService.inserirNotaFiscal(receitasDTO);
             return Response.ok("Nota Fiscal Vinculada").build();
+        } catch (jakarta.ws.rs.WebApplicationException e) {
+            throw e;
         }catch (Exception e){
             throw new WebApplicationException(e, Response.Status.INTERNAL_SERVER_ERROR);
         }

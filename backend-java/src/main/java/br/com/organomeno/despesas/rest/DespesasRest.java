@@ -49,6 +49,8 @@ public class DespesasRest {
             return response;
         } catch (IllegalArgumentException e) {
             throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
+        } catch (jakarta.ws.rs.WebApplicationException e) {
+            throw e;
         } catch (Exception e){
             throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
         }
@@ -62,6 +64,8 @@ public class DespesasRest {
         try {
             despesasService.vincularNotaFiscal(despesasDTO);
             return Response.ok(Json.encode("Nota Fiscal Vinculada com Sucesso")).build();
+        } catch (jakarta.ws.rs.WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             throw e;
         }
@@ -76,6 +80,8 @@ public class DespesasRest {
             return Response.ok(atualizada).build();
         } catch (IllegalArgumentException e) {
             throw new WebApplicationException(e.getMessage(), Response.Status.NOT_FOUND);
+        } catch (jakarta.ws.rs.WebApplicationException e) {
+            throw e;
         } catch (Exception e) {
             throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
         }

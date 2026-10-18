@@ -49,7 +49,7 @@ class LivroMovimentacaoTest {
                 .body("find { it.id == " + id + " }.valor", is("1234.56"));
     }
 
-    @Test void naoExibeMovimentacoesDeOutroGrupoEIncluiLegadoComOrigemIdentificada() {
+    @Test void naoExibeMovimentacoesDeOutroGrupoOuLegadoSemGrupoExplicito() {
         Sessao a = admin(), b = admin(); long contaA = conta(a); long idOutro = criar(b, conta(b));
         long[] legado = new long[1];
         QuarkusTransaction.requiringNew().run(() -> {
@@ -58,7 +58,14 @@ class LivroMovimentacaoTest {
             registro.setDataMovimentacao(java.sql.Date.valueOf("2026-10-16")); registro.setValor(new java.math.BigDecimal("12.34"));
             registro.setTipoMovimentacao("SAIDA"); registro.persist(); legado[0] = registro.getId();
         });
-        api(a.token).get("/api/movimentacoes/").then().statusCode(200).body("id", hasItem((int)legado[0])).body("id", not(hasItem((int)idOutro)));
+        api(a.token).get("/api/movimentacoes/").then().statusCode(200).body("id", not(hasItem((int)legado[0]))).body("id", not(hasItem((int)idOutro)));
+        api(a.token).get("/api/movimentacoes/" + legado[0]).then().statusCode(404);
+        // Depois da atribuição explícita na migração o registro fica disponível.
+        QuarkusTransaction.requiringNew().run(() -> {
+            LivroMovimentacao registro = LivroMovimentacao.findById(legado[0]);
+            registro.setGrupoFamiliar(registro.getConta().getGrupoFamiliar());
+        });
+        api(a.token).get("/api/movimentacoes/").then().statusCode(200).body("id", hasItem((int)legado[0]));
         api(a.token).get("/api/movimentacoes/" + idOutro).then().statusCode(404);
         api(a.token).body(dto(contaA)).put("/api/movimentacoes/" + idOutro).then().statusCode(404);
     }

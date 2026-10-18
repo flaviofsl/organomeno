@@ -13,24 +13,27 @@ import java.util.*;
 
 @ApplicationScoped
 public class DespesasRepository implements PanacheRepositoryBase<Despesas,Integer> {
+    @jakarta.inject.Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+
 
     public List<Despesas> encontrarDespesasPorCategoria(String categoria){
-        return find("categoria = ?1", categoria).list();
+        return find("grupoFamiliar.id = ?1 and idCategoria = ?2", acesso.grupoId(), Integer.valueOf(categoria)).list();
     }
     public List<Despesas> encontrarDespesasPorNota(NotaFiscalDTO notaFiscal){
-        return find("notaFiscal = ?1", notaFiscal).list();
+        return find("grupoFamiliar.id = ?1 and notaFiscal.id = ?2", acesso.grupoId(), notaFiscal.getId()).list();
     }
     public List<Despesas> filtrarDespesas(DespesasFiltroDTO despesasFiltroDTO){
         StringJoiner query = new StringJoiner(" ");
-        query.add("FROM Despesas d WHERE");
-        query.add("(:categoria IS NULL OR d.categoria = :categoria)");
+        query.add("FROM Despesas d WHERE d.grupoFamiliar.id = :grupo AND");
+        query.add("(:categoria IS NULL OR d.idCategoria = :categoria)");
         query.add("AND (:descricao IS NULL OR d.descricao = :descricao)");
         query.add("AND (:valorBruto IS NULL OR d.valorBruto = :valorBruto)");
         query.add("AND (:dataCadastro IS NULL OR d.dataCadastro = :dataCadastro)");
         query.add("AND (:notaFiscal IS NULL OR d.notaFiscal.id = :notaFiscal)");
 
         Map<String, Object> parametros = new HashMap<>();
-        parametros.put("categoria", despesasFiltroDTO.getCategoria());
+        parametros.put("categoria", despesasFiltroDTO.getCategoria() == null || despesasFiltroDTO.getCategoria().isBlank() ? null : Integer.valueOf(despesasFiltroDTO.getCategoria()));
+        parametros.put("grupo", acesso.grupoId());
         parametros.put("descricao", despesasFiltroDTO.getDescricao());
         parametros.put("valorBruto", despesasFiltroDTO.getValorBruto());
         parametros.put("dataCadastro", despesasFiltroDTO.getDataCadastro());
@@ -46,7 +49,7 @@ public class DespesasRepository implements PanacheRepositoryBase<Despesas,Intege
     }
 
     public Despesas findByFitId(String fitId){
-        return find("fitId = ?1", fitId).firstResult();
+        return find("grupoFamiliar.id = ?1 and fitId = ?2", acesso.grupoId(), fitId).firstResult();
     }
 
 }

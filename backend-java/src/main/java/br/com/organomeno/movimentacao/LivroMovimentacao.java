@@ -13,6 +13,13 @@ import java.util.Date;
 @Entity
 @Table(name = "LIVRO_MOVIMENTACAO")
 public class LivroMovimentacao extends PanacheEntityBase {
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ID_ARQUIVO_OFX")
+    private br.com.organomeno.ofx.entity.ArquivoOfx arquivoOfx;
+
+    public void setArquivoOfx(br.com.organomeno.ofx.entity.ArquivoOfx arquivo) { this.arquivoOfx = arquivo; }
+    public br.com.organomeno.ofx.entity.ArquivoOfx getArquivoOfx() { return arquivoOfx; }
+
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

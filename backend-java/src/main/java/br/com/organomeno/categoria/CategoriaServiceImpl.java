@@ -10,6 +10,9 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 public class CategoriaServiceImpl implements CategoriaService {
 
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject br.com.organomeno.seguranca.EscopoDados escopo;
+
     @Inject jakarta.persistence.EntityManager em;
 
     @Inject
@@ -18,7 +21,7 @@ public class CategoriaServiceImpl implements CategoriaService {
     @Override
     @Transactional
     public List<CategoriaDTO> listarCategorias() {
-        return categoriaRepository.listAll().stream()
+        return categoriaRepository.list("grupoFamiliar.id", acesso.grupoId()).stream()
                 .map(CategoriaMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -27,6 +30,7 @@ public class CategoriaServiceImpl implements CategoriaService {
     @Transactional
     public CategoriaDTO criarCategoria(CategoriaDTO categoriaDTO) {
         Categoria categoria = CategoriaMapper.toEntity(categoriaDTO);
+        categoria.setGrupoFamiliar(escopo.grupo());
         if (categoria.getNome() == null || categoria.getNome().isBlank()) {
             throw new IllegalArgumentException("O nome da categoria é obrigatório.");
         }
@@ -39,7 +43,7 @@ public class CategoriaServiceImpl implements CategoriaService {
     @Override
     @Transactional
     public CategoriaDTO buscarCategoriaPorId(Long id) {
-        Categoria categoria = categoriaRepository.findById(id);
+        Categoria categoria = escopo.buscar(Categoria.class, id);
         if (categoria == null) {
             throw new IllegalArgumentException("Categoria não encontrada com o ID: " + id);
         }
@@ -49,7 +53,7 @@ public class CategoriaServiceImpl implements CategoriaService {
     @Override
     @Transactional
     public CategoriaDTO atualizarCategoria(Long id, CategoriaDTO categoriaDTO) {
-        Categoria categoria = categoriaRepository.findById(id);
+        Categoria categoria = escopo.buscar(Categoria.class, id);
         if (categoria == null) {
             throw new IllegalArgumentException("Categoria não encontrada com o ID: " + id);
         }
@@ -74,7 +78,7 @@ public class CategoriaServiceImpl implements CategoriaService {
     @Override
     @Transactional
     public void deletarCategoria(Long id) {
-        Categoria categoria = categoriaRepository.findById(id);
+        Categoria categoria = escopo.buscar(Categoria.class, id);
         if (categoria == null) {
             throw new IllegalArgumentException("Categoria não encontrada com o ID: " + id);
         }
@@ -85,10 +89,10 @@ public class CategoriaServiceImpl implements CategoriaService {
     }
     private void definirPai(Categoria categoria, Long idPai) {
         // Serializa mudanças na hierarquia, inclusive entre requisições concorrentes.
-        em.createQuery("select c from Categoria c order by c.id", Categoria.class)
-                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE).getResultList();
+        em.createQuery("select c from Categoria c where c.grupoFamiliar.id = :grupo order by c.id", Categoria.class)
+                .setParameter("grupo", acesso.grupoId()).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE).getResultList();
         if (idPai == null) { categoria.setCategoriaPai(null); return; }
-        Categoria pai = categoriaRepository.findById(idPai);
+        Categoria pai = escopo.buscar(Categoria.class, idPai);
         if (pai == null) throw new IllegalArgumentException("Categoria pai não encontrada.");
         Long grupo = categoria.getGrupoFamiliar() == null ? null : categoria.getGrupoFamiliar().getId();
         Long grupoPai = pai.getGrupoFamiliar() == null ? null : pai.getGrupoFamiliar().getId();

@@ -10,19 +10,23 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 public class GrupoFamiliarServiceImpl implements GrupoFamiliarService {
 
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject br.com.organomeno.seguranca.EscopoDados escopo;
+
     @Inject
     GrupoFamiliarRepository grupoFamiliarRepository;
 
     @Override
     public List<GrupoFamiliarDTO> listarGrupos() {
-        return grupoFamiliarRepository.listAll().stream()
+        return grupoFamiliarRepository.list("id", acesso.grupoId()).stream()
                 .map(this::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     public GrupoFamiliarDTO buscarPorId(Long id) {
-        GrupoFamiliar grupo = grupoFamiliarRepository.findById(id);
+        escopo.exigirGrupo(id);
+        GrupoFamiliar grupo = grupoFamiliarRepository.findById(acesso.grupoId());
         if (grupo == null) {
             throw new IllegalArgumentException("Grupo familiar não encontrado com o ID: " + id);
         }
@@ -32,7 +36,8 @@ public class GrupoFamiliarServiceImpl implements GrupoFamiliarService {
     @Override
     @Transactional
     public GrupoFamiliarDTO atualizar(Long id, GrupoFamiliarDTO dto) {
-        GrupoFamiliar grupo = grupoFamiliarRepository.findById(id);
+        escopo.exigirGrupo(id);
+        GrupoFamiliar grupo = grupoFamiliarRepository.findById(acesso.grupoId());
         if (grupo == null) {
             throw new IllegalArgumentException("Grupo familiar não encontrado com o ID: " + id);
         }

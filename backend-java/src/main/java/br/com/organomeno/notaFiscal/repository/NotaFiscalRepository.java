@@ -15,16 +15,19 @@ import java.util.StringJoiner;
 
 @ApplicationScoped
 public class NotaFiscalRepository implements PanacheRepositoryBase<NotaFiscal,Integer> {
+    @jakarta.inject.Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+
 
     public List<NotaFiscal> filtrarNotasFiscais(NotaFiscalFiltroDTO notaFiscalFiltroDTO){
         StringJoiner query = new StringJoiner(" ");
-        query.add("FROM NotaFiscal nf WHERE");
+        query.add("FROM NotaFiscal nf WHERE nf.grupoFamiliar.id = :grupo AND");
         query.add("(:descricao IS NULL OR nf.descricao = :descricao)");
         query.add("AND (:dataCadastro IS NULL OR nf.dataCadastro = :dataCadastro)");
         query.add("AND (:valorBruto IS NULL OR nf.valorBruto = :valorBruto)");
 
 
         Map<String,Object> parametros = new HashMap<>();
+        parametros.put("grupo", acesso.grupoId());
         parametros.put("descricao",notaFiscalFiltroDTO.getDescricao());
         parametros.put("dataCadastro", notaFiscalFiltroDTO.getDataCadastro());
         parametros.put("valorBruto", notaFiscalFiltroDTO.getValorBruto());

@@ -100,4 +100,19 @@ class OfxIdempotenciaTest {
         upload(s,arquivo(transacao("","-20","Sem identificador"))).statusCode(400);
         contagens(s,1,0,1);
     }
+
+    @Test void detalhesEListagemIsolamFamiliasMesmoComFitidRepetido() {
+        Sessao a = sessao(), b = sessao();
+        Number arquivoA = upload(a, arquivo(transacao("COMUM", "-10", "Despesa A")))
+                .statusCode(200).extract().path("arquivoId");
+        Number arquivoB = upload(b, arquivo(transacao("COMUM", "-30", "Despesa B")))
+                .statusCode(200).extract().path("arquivoId");
+        given().auth().oauth2(b.token).get("/api/ofx/listar").then().statusCode(200)
+                .body("id", not(hasItem(arquivoA.intValue()))).body("id", hasItem(arquivoB.intValue()));
+        given().auth().oauth2(b.token).get("/api/ofx/" + arquivoA + "/detalhes").then().statusCode(404);
+        given().auth().oauth2(a.token).get("/api/ofx/" + arquivoA + "/detalhes").then().statusCode(200)
+                .body("despesas.descricao", contains("Despesa A")).body("movimentacoes", hasSize(1));
+        given().auth().oauth2(b.token).get("/api/ofx/" + arquivoB + "/detalhes").then().statusCode(200)
+                .body("despesas.descricao", contains("Despesa B")).body("movimentacoes", hasSize(1));
+    }
 }

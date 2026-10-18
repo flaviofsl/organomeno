@@ -12,18 +12,22 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 public class EntidadeExternaServiceImpl implements EntidadeExternaService {
 
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject br.com.organomeno.seguranca.EscopoDados escopo;
+
     @Inject EntidadeExternaRepository entidadeExternaRepository;
     @Inject GrupoFamiliarRepository grupoFamiliarRepository;
 
     @Override
     public List<EntidadeExternaDTO> listarPorGrupo(Long idGrupoFamiliar) {
-        return entidadeExternaRepository.findByGrupo(idGrupoFamiliar).stream()
+        escopo.exigirGrupo(idGrupoFamiliar);
+        return entidadeExternaRepository.findByGrupo(acesso.grupoId()).stream()
                 .map(this::toDTO).collect(Collectors.toList());
     }
 
     @Override
     public EntidadeExternaDTO buscarPorId(Long id) {
-        EntidadeExterna e = entidadeExternaRepository.findById(id);
+        EntidadeExterna e = escopo.buscar(EntidadeExterna.class, id);
         if (e == null) throw new IllegalArgumentException("Entidade não encontrada: " + id);
         return toDTO(e);
     }
@@ -42,7 +46,7 @@ public class EntidadeExternaServiceImpl implements EntidadeExternaService {
     @Override
     @Transactional
     public EntidadeExternaDTO atualizar(Long id, EntidadeExternaDTO dto) {
-        EntidadeExterna e = entidadeExternaRepository.findById(id);
+        EntidadeExterna e = escopo.buscar(EntidadeExterna.class, id);
         if (e == null) throw new IllegalArgumentException("Entidade não encontrada: " + id);
         validar(dto);
         preencher(e, dto);
@@ -54,13 +58,14 @@ public class EntidadeExternaServiceImpl implements EntidadeExternaService {
     @Override
     @Transactional
     public void desativar(Long id) {
-        EntidadeExterna e = entidadeExternaRepository.findById(id);
+        EntidadeExterna e = escopo.buscar(EntidadeExterna.class, id);
         if (e == null) throw new IllegalArgumentException("Entidade não encontrada: " + id);
         e.setAtivo(false);
         entidadeExternaRepository.persist(e);
     }
 
     private void validar(EntidadeExternaDTO dto) {
+        escopo.exigirGrupo(dto.getIdGrupoFamiliar());
         if (dto.getNome() == null || dto.getNome().isBlank())
             throw new IllegalArgumentException("Nome da entidade é obrigatório.");
         if (dto.getIdGrupoFamiliar() == null)
@@ -68,7 +73,7 @@ public class EntidadeExternaServiceImpl implements EntidadeExternaService {
     }
 
     private void preencher(EntidadeExterna e, EntidadeExternaDTO dto) {
-        GrupoFamiliar grupo = grupoFamiliarRepository.findById(dto.getIdGrupoFamiliar());
+        GrupoFamiliar grupo = escopo.grupo();
         if (grupo == null) throw new IllegalArgumentException("Grupo familiar não encontrado: " + dto.getIdGrupoFamiliar());
         e.setGrupoFamiliar(grupo);
         e.setNome(dto.getNome());

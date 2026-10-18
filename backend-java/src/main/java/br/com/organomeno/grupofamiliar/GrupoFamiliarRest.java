@@ -14,6 +14,11 @@ public class GrupoFamiliarRest {
     GrupoFamiliarService grupoFamiliarService;
 
     @GET
+    public Response listar() {
+        return Response.ok(grupoFamiliarService.listarGrupos()).build();
+    }
+
+    @GET
     @Path("/{id}")
     public Response buscarPorId(@PathParam("id") Long id) {
         try {

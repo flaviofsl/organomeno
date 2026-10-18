@@ -18,6 +18,8 @@ import java.util.List;
 
 @ApplicationScoped
 public class NotaFiscalServiceImpl implements NotaFiscalService{
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject br.com.organomeno.seguranca.EscopoDados escopo;
 
     @Inject
     NotaFiscalRepository notaFiscalRepository;
@@ -39,6 +41,8 @@ public class NotaFiscalServiceImpl implements NotaFiscalService{
             NotaFiscal nota = notaFiscalMapper.toEntity(notaDTO);
 
             nota.setDescricao(descricaoArquivo);
+            nota.setGrupoFamiliar(escopo.grupo());
+            nota.setUsuarioImportador(escopo.usuario());
 
             for(ItensNotaFiscal item : nota.getItensNotaFiscal()){
                 item.setNotaFiscal(nota);

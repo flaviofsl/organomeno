@@ -13,6 +13,9 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 public class TransferenciaServiceImpl implements TransferenciaService {
 
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject br.com.organomeno.seguranca.EscopoDados escopo;
+
     @Inject
     TransferenciaRepository transferenciaRepository;
 
@@ -21,7 +24,7 @@ public class TransferenciaServiceImpl implements TransferenciaService {
 
     @Override
     public List<TransferenciaDTO> listarTransferencias() {
-        return transferenciaRepository.listAll().stream()
+        return transferenciaRepository.list("grupoFamiliar.id", acesso.grupoId()).stream()
                 .map(TransferenciaMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -31,8 +34,8 @@ public class TransferenciaServiceImpl implements TransferenciaService {
     public TransferenciaDTO criarTransferencia(TransferenciaDTO transferenciaDTO) {
         validarTransferencia(transferenciaDTO, false);
 
-        Conta contaOrigem = contaRepository.findById(transferenciaDTO.getIdContaOrigem().longValue());
-        Conta contaDestino = contaRepository.findById(transferenciaDTO.getIdContaDestino().longValue());
+        Conta contaOrigem = escopo.buscar(Conta.class, transferenciaDTO.getIdContaOrigem().longValue());
+        Conta contaDestino = escopo.buscar(Conta.class, transferenciaDTO.getIdContaDestino().longValue());
 
         if (contaOrigem == null) {
             throw new IllegalArgumentException("Conta de origem não encontrada com o ID: " + transferenciaDTO.getIdContaOrigem());
@@ -46,6 +49,8 @@ public class TransferenciaServiceImpl implements TransferenciaService {
         }
 
         Transferencia transferencia = TransferenciaMapper.toEntity(transferenciaDTO, contaOrigem, contaDestino);
+        transferencia.setGrupoFamiliar(escopo.grupo());
+        transferencia.setUsuarioCriador(escopo.usuario());
         transferenciaRepository.persist(transferencia);
         transferenciaRepository.flush();
         return TransferenciaMapper.toDTO(transferencia);
@@ -53,7 +58,7 @@ public class TransferenciaServiceImpl implements TransferenciaService {
 
     @Override
     public TransferenciaDTO buscarTransferenciaPorId(Long id) {
-        Transferencia transferencia = transferenciaRepository.findById(id);
+        Transferencia transferencia = buscarDoGrupo(id);
         if (transferencia == null) {
             throw new IllegalArgumentException("Transferência não encontrada com o ID: " + id);
         }
@@ -63,15 +68,15 @@ public class TransferenciaServiceImpl implements TransferenciaService {
     @Override
     @Transactional
     public TransferenciaDTO atualizarTransferencia(Long id, TransferenciaDTO transferenciaDTO) {
-        Transferencia transferencia = transferenciaRepository.findById(id);
+        Transferencia transferencia = buscarDoGrupo(id);
         if (transferencia == null) {
             throw new IllegalArgumentException("Transferência não encontrada com o ID: " + id);
         }
 
         validarTransferencia(transferenciaDTO, true);
 
-        Conta contaOrigem = contaRepository.findById(transferenciaDTO.getIdContaOrigem().longValue());
-        Conta contaDestino = contaRepository.findById(transferenciaDTO.getIdContaDestino().longValue());
+        Conta contaOrigem = escopo.buscar(Conta.class, transferenciaDTO.getIdContaOrigem().longValue());
+        Conta contaDestino = escopo.buscar(Conta.class, transferenciaDTO.getIdContaDestino().longValue());
 
         if (contaOrigem == null) {
             throw new IllegalArgumentException("Conta de origem não encontrada com o ID: " + transferenciaDTO.getIdContaOrigem());
@@ -99,7 +104,7 @@ public class TransferenciaServiceImpl implements TransferenciaService {
     @Override
     @Transactional
     public void deletarTransferencia(Long id) {
-        Transferencia transferencia = transferenciaRepository.findById(id);
+        Transferencia transferencia = buscarDoGrupo(id);
         if (transferencia == null) {
             throw new IllegalArgumentException("Transferência não encontrada com o ID: " + id);
         }
@@ -108,23 +113,31 @@ public class TransferenciaServiceImpl implements TransferenciaService {
 
     @Override
     public List<TransferenciaDTO> listarTransferenciasPorContaOrigem(Long idContaOrigem) {
-        return transferenciaRepository.findByContaOrigem(idContaOrigem.intValue()).stream()
+        escopo.buscar(Conta.class, idContaOrigem);
+        return transferenciaRepository.list("grupoFamiliar.id = ?1 and contaOrigem.id = ?2", acesso.grupoId(), idContaOrigem).stream()
                 .map(TransferenciaMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     public List<TransferenciaDTO> listarTransferenciasPorContaDestino(Long idContaDestino) {
-        return transferenciaRepository.findByContaDestino(idContaDestino.intValue()).stream()
+        escopo.buscar(Conta.class, idContaDestino);
+        return transferenciaRepository.list("grupoFamiliar.id = ?1 and contaDestino.id = ?2", acesso.grupoId(), idContaDestino).stream()
                 .map(TransferenciaMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     public List<TransferenciaDTO> listarTransferenciasPorConta(Long idConta) {
-        return transferenciaRepository.findByContaOrigemOrDestino(idConta.intValue()).stream()
+        escopo.buscar(Conta.class, idConta);
+        return transferenciaRepository.list("grupoFamiliar.id = ?1 and (contaOrigem.id = ?2 or contaDestino.id = ?2)", acesso.grupoId(), idConta).stream()
                 .map(TransferenciaMapper::toDTO)
                 .collect(Collectors.toList());
+    }
+
+    private Transferencia buscarDoGrupo(Long id) {
+        if (id == null || id < 1 || id > Integer.MAX_VALUE) throw new jakarta.ws.rs.NotFoundException("Transferência não encontrada.");
+        return escopo.buscar(Transferencia.class, id.intValue());
     }
 
     private void validarTransferencia(TransferenciaDTO transferenciaDTO, boolean ehAtualizacao) {

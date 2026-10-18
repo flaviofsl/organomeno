@@ -59,7 +59,7 @@ class CategoriaPaiTest {
 
     @Test void validaPaiExistenteEProtegeExclusaoDeCategoriaComFilhas() {
         String token = admin();
-        api(token).body(categoria("Inválida", Long.MAX_VALUE)).post("/api/categorias/").then().statusCode(400);
+        api(token).body(categoria("Inválida", Long.MAX_VALUE)).post("/api/categorias/").then().statusCode(404);
         long pai = criar(token, "Pai", null);
         long filha = criar(token, "Filha", pai);
         api(token).delete("/api/categorias/" + pai).then().statusCode(400);

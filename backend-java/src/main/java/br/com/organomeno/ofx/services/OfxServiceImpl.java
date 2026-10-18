@@ -105,9 +105,11 @@ public class OfxServiceImpl implements OfxService {
             return resposta(null, documentDetailsRequests.getFileUpload().get(0).fileName(), 0, 0, duplicadas);
 
         List<Despesas> despesas = despesasMapper.toListEntity(despesasParaPersistir);
+        despesas.forEach(d -> d.setGrupoFamiliar(conta.getGrupoFamiliar()));
         despesasRepository.persist(despesas);
 
         List<Receitas> receitas = receitasMapper.toEntityList(receitasParaPersistir);
+        receitas.forEach(r -> r.setGrupoFamiliar(conta.getGrupoFamiliar()));
         receitasRepository.persist(receitas);
 
         ArquivoOfx arquivoOfx = new ArquivoOfx();
@@ -141,7 +143,7 @@ public class OfxServiceImpl implements OfxService {
             arquivoOfxTransacaoRepository.persist(transacao);
         }
 
-        gravarNoLivroDeMovimentacao(despesas, receitas, conta);
+        gravarNoLivroDeMovimentacao(despesas, receitas, conta, arquivoOfx);
 
         arquivoOfxTransacaoRepository.flush();
         return resposta(arquivoOfx.getId(), arquivoOfx.getNomeArquivo(), receitasParaPersistir.size(), despesasParaPersistir.size(), duplicadas);
@@ -184,7 +186,7 @@ public class OfxServiceImpl implements OfxService {
 
     private void validarConta(Conta conta) {
         if (conta == null) throw new IllegalArgumentException("Conta não encontrada.");
-        if (conta.getGrupoFamiliar() != null && !java.util.Objects.equals(conta.getGrupoFamiliar().getId(), acesso.grupoId()))
+        if (conta.getGrupoFamiliar() == null || !java.util.Objects.equals(conta.getGrupoFamiliar().getId(), acesso.grupoId()))
             throw new jakarta.ws.rs.ForbiddenException("Conta de outro grupo familiar.");
     }
 
@@ -233,10 +235,11 @@ public class OfxServiceImpl implements OfxService {
         );
     }
 
-    private void gravarNoLivroDeMovimentacao(List<Despesas> despesas, List<Receitas> receitas, Conta conta) {
+    private void gravarNoLivroDeMovimentacao(List<Despesas> despesas, List<Receitas> receitas, Conta conta, ArquivoOfx arquivoOfx) {
         for (Despesas despesa : despesas) {
             LivroMovimentacao movimentacao = new LivroMovimentacao();
             movimentacao.setConta(conta);
+            movimentacao.setArquivoOfx(arquivoOfx);
             movimentacao.setGrupoFamiliar(conta.getGrupoFamiliar());
             movimentacao.setUsuarioCriador(em.getReference(br.com.organomeno.autenticacao.Usuario.class, acesso.usuarioId()));
             movimentacao.setDataMovimentacao(despesa.getDataCadastro());
@@ -249,6 +252,7 @@ public class OfxServiceImpl implements OfxService {
         for (Receitas receita : receitas) {
             LivroMovimentacao movimentacao = new LivroMovimentacao();
             movimentacao.setConta(conta);
+            movimentacao.setArquivoOfx(arquivoOfx);
             movimentacao.setGrupoFamiliar(conta.getGrupoFamiliar());
             movimentacao.setUsuarioCriador(em.getReference(br.com.organomeno.autenticacao.Usuario.class, acesso.usuarioId()));
             movimentacao.setDataMovimentacao(receita.getDataCadastro());

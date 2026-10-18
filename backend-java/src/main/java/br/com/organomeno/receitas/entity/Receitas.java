@@ -16,6 +16,13 @@ import java.util.Date;
 @AllArgsConstructor
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class Receitas extends PanacheEntityBase {
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ID_GRUPO_FAMILIAR")
+    private br.com.organomeno.grupofamiliar.GrupoFamiliar grupoFamiliar;
+
+    public br.com.organomeno.grupofamiliar.GrupoFamiliar getGrupoFamiliar() { return grupoFamiliar; }
+    public void setGrupoFamiliar(br.com.organomeno.grupofamiliar.GrupoFamiliar grupo) { this.grupoFamiliar = grupo; }
+
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

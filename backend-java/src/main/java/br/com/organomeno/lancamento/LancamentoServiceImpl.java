@@ -36,7 +36,7 @@ public class LancamentoServiceImpl implements LancamentoService {
     @Transactional
     public List<LancamentoDTO> listarPorGrupo(Long idGrupoFamiliar) {
         validarGrupo(idGrupoFamiliar);
-        return lancamentoRepository.findByGrupo(idGrupoFamiliar).stream()
+        return lancamentoRepository.findByGrupo(acesso.grupoId()).stream()
                 .map(this::toDTO).collect(Collectors.toList());
     }
 
@@ -44,7 +44,7 @@ public class LancamentoServiceImpl implements LancamentoService {
     @Transactional
     public List<LancamentoDTO> listarPorGrupoETipo(Long idGrupoFamiliar, String tipo) {
         validarGrupo(idGrupoFamiliar);
-        return lancamentoRepository.findByGrupoETipo(idGrupoFamiliar, tipo).stream()
+        return lancamentoRepository.findByGrupoETipo(acesso.grupoId(), tipo).stream()
                 .map(this::toDTO).collect(Collectors.toList());
     }
 
@@ -52,7 +52,7 @@ public class LancamentoServiceImpl implements LancamentoService {
     @Transactional
     public List<LancamentoDTO> listarPorGrupoEPeriodo(Long idGrupoFamiliar, LocalDate inicio, LocalDate fim) {
         validarGrupo(idGrupoFamiliar);
-        return lancamentoRepository.findByGrupoEPeriodo(idGrupoFamiliar, inicio, fim).stream()
+        return lancamentoRepository.findByGrupoEPeriodo(acesso.grupoId(), inicio, fim).stream()
                 .map(this::toDTO).collect(Collectors.toList());
     }
 
@@ -167,8 +167,8 @@ public class LancamentoServiceImpl implements LancamentoService {
     }
 
     private void validarVinculo(GrupoFamiliar grupo, String campo) {
-        // Contas e categorias legadas podem não possuir grupo cadastrado.
-        if (grupo != null && !grupo.getId().equals(acesso.grupoId())) {
+        // Registros sem grupo ficam indisponíveis até serem migrados.
+        if (grupo == null || !grupo.getId().equals(acesso.grupoId())) {
             throw new IllegalArgumentException(campo + " não pertence ao grupo familiar da sessão.");
         }
     }

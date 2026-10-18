@@ -21,8 +21,8 @@ public class ContaServiceImpl implements ContaService {
     @Transactional
     public List<ContaDTO> listarContas(Boolean ativa) {
         List<Conta> contas = ativa == null
-                ? contaRepository.list("grupoFamiliar is null or grupoFamiliar.id = ?1", acesso.grupoId())
-                : contaRepository.list("(grupoFamiliar is null or grupoFamiliar.id = ?1) and ativa = ?2", acesso.grupoId(), ativa);
+                ? contaRepository.list("grupoFamiliar.id = ?1", acesso.grupoId())
+                : contaRepository.list("(grupoFamiliar.id = ?1) and ativa = ?2", acesso.grupoId(), ativa);
 
         return contas.stream()
                 .map(ContaMapper::toDTO)
@@ -53,7 +53,7 @@ public class ContaServiceImpl implements ContaService {
         if (conta == null) {
             throw new IllegalArgumentException("Conta não encontrada com o ID: " + id);
         }
-        if (conta.getGrupoFamiliar() != null && !conta.getGrupoFamiliar().getId().equals(acesso.grupoId()))
+        if ((conta.getGrupoFamiliar() == null || !conta.getGrupoFamiliar().getId().equals(acesso.grupoId())))
             throw new jakarta.ws.rs.NotFoundException("Conta não encontrada.");
         return ContaMapper.toDTO(conta);
     }
@@ -73,7 +73,7 @@ public class ContaServiceImpl implements ContaService {
             throw new IllegalArgumentException("O banco é obrigatório.");
         }
         
-        if (conta.getGrupoFamiliar() != null && !conta.getGrupoFamiliar().getId().equals(acesso.grupoId()))
+        if ((conta.getGrupoFamiliar() == null || !conta.getGrupoFamiliar().getId().equals(acesso.grupoId())))
             throw new jakarta.ws.rs.NotFoundException("Conta não encontrada.");
         // Atualizar os campos
         conta.setNome(contaDTO.getNome());

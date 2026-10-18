@@ -41,7 +41,7 @@ public class NotaFiscalRest {
 
     @GET
     @Path("/")
-    public Response listarNotasFiscais(NotaFiscalFiltroDTO notaFiscalFiltroDTO){
+    public Response listarNotasFiscais(@jakarta.ws.rs.BeanParam NotaFiscalFiltroDTO notaFiscalFiltroDTO){
         List<NotaFiscalDTO> notaFiscalDTOList = notaFiscalService.filtrarNotaFiscal(notaFiscalFiltroDTO);
         return Response.ok(notaFiscalDTOList).build();
     }

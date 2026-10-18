@@ -27,6 +27,9 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 public class ArquivoOfxServiceImpl implements ArquivoOfxService {
 
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject br.com.organomeno.seguranca.EscopoDados escopo;
+
     @Inject
     ArquivoOfxRepository arquivoOfxRepository;
 
@@ -50,7 +53,7 @@ public class ArquivoOfxServiceImpl implements ArquivoOfxService {
 
     @Override
     public List<ArquivoOfxDTO> listarArquivosImportados() {
-        return arquivoOfxRepository.listAll().stream()
+        return arquivoOfxRepository.list("grupoFamiliar.id", acesso.grupoId()).stream()
                 .sorted((a1, a2) -> a2.getDataImportacao().compareTo(a1.getDataImportacao()))
                 .map(this::toDTO)
                 .collect(Collectors.toList());
@@ -58,7 +61,7 @@ public class ArquivoOfxServiceImpl implements ArquivoOfxService {
 
     @Override
     public DetalhesArquivoOfxDTO buscarDetalhesArquivo(Long idArquivo) {
-        ArquivoOfx arquivoOfx = arquivoOfxRepository.findById(idArquivo);
+        ArquivoOfx arquivoOfx = escopo.buscar(ArquivoOfx.class, idArquivo);
         if (arquivoOfx == null) {
             throw new IllegalArgumentException("Arquivo OFX não encontrado com o ID: " + idArquivo);
         }
@@ -74,41 +77,25 @@ public class ArquivoOfxServiceImpl implements ArquivoOfxService {
         // Buscar receitas e despesas pelos fitIds
         List<ReceitasDTO> receitasImportadas = new ArrayList<>();
         List<DespesasDTO> despesasImportadas = new ArrayList<>();
-        List<Integer> receitasIds = new ArrayList<>();
-        List<Integer> despesasIds = new ArrayList<>();
 
         for (String fitId : fitIds) {
-            Receitas receita = receitasRepository.findByFitId(fitId);
+            Receitas receita = receitasRepository.find("grupoFamiliar.id = ?1 and idConta = ?2 and fitId = ?3", acesso.grupoId(), Math.toIntExact(arquivoOfx.getConta().getId()), fitId).firstResult();
             if (receita != null) {
                 receitasImportadas.add(receitasMapper.toDTO(receita));
-                receitasIds.add(receita.getId());
             }
 
-            Despesas despesa = despesasRepository.findByFitId(fitId);
+            Despesas despesa = despesasRepository.find("grupoFamiliar.id = ?1 and idConta = ?2 and fitId = ?3", acesso.grupoId(), Math.toIntExact(arquivoOfx.getConta().getId()), fitId).firstResult();
             if (despesa != null) {
                 despesasImportadas.add(despesasMapper.toDTO(despesa));
-                despesasIds.add(despesa.getId());
             }
         }
 
-        // Buscar movimentações que referenciam essas receitas e despesas
+        // O vínculo explícito impede misturar movimentações de arquivos diferentes.
         List<LivroMovimentacaoDTO> movimentacoes = new ArrayList<>();
 
-        if (!receitasIds.isEmpty()) {
-            List<LivroMovimentacao> movimentacoesReceitas = movimentacaoRepository
-                    .find("receita.id IN ?1", receitasIds).list();
-            movimentacoes.addAll(movimentacoesReceitas.stream()
-                    .map(LivroMovimentacaoMapper::toDTO)
-                    .collect(Collectors.toList()));
-        }
-
-        if (!despesasIds.isEmpty()) {
-            List<LivroMovimentacao> movimentacoesDespesas = movimentacaoRepository
-                    .find("despesa.id IN ?1", despesasIds).list();
-            movimentacoes.addAll(movimentacoesDespesas.stream()
-                    .map(LivroMovimentacaoMapper::toDTO)
-                    .collect(Collectors.toList()));
-        }
+        movimentacoes.addAll(movimentacaoRepository
+                .list("grupoFamiliar.id = ?1 and arquivoOfx.id = ?2", acesso.grupoId(), idArquivo).stream()
+                .map(LivroMovimentacaoMapper::toDTO).collect(Collectors.toList()));
 
         return new DetalhesArquivoOfxDTO(arquivoDTO, receitasImportadas, despesasImportadas, movimentacoes);
     }

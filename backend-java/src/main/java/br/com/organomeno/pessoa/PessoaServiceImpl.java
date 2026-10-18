@@ -12,6 +12,9 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 public class PessoaServiceImpl implements PessoaService {
 
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject br.com.organomeno.seguranca.EscopoDados escopo;
+
     @Inject
     PessoaRepository pessoaRepository;
 
@@ -20,7 +23,7 @@ public class PessoaServiceImpl implements PessoaService {
 
     @Override
     public List<PessoaDTO> listarPessoas() {
-        return pessoaRepository.listAll().stream()
+        return pessoaRepository.list("grupoFamiliar.id", acesso.grupoId()).stream()
                 .map(PessoaMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -29,6 +32,7 @@ public class PessoaServiceImpl implements PessoaService {
     @Transactional
     public PessoaDTO criarPessoa(PessoaDTO pessoaDTO) {
         Pessoa pessoa = PessoaMapper.toEntity(pessoaDTO);
+        pessoa.setGrupoFamiliar(escopo.grupo());
         if (pessoa.getNome() == null || pessoa.getNome().isBlank()) {
             throw new IllegalArgumentException("O nome da pessoa é obrigatório.");
         }
@@ -39,14 +43,15 @@ public class PessoaServiceImpl implements PessoaService {
 
     @Override
     public List<DependenciaDTO> listarDependencias() {
-        return dependenteRepository.listAll().stream()
+        return dependenteRepository.list("responsavel.grupoFamiliar.id = ?1 and pessoa.grupoFamiliar.id = ?1", acesso.grupoId()).stream()
                 .map(PessoaMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     public List<DependenciaDTO> listarDependenciasPorResponsavel(Long responsavelId) {
-        return dependenteRepository.listarPorResponsavel(responsavelId).stream()
+        escopo.buscar(Pessoa.class, responsavelId);
+        return dependenteRepository.list("responsavel.id = ?1 and responsavel.grupoFamiliar.id = ?2 and pessoa.grupoFamiliar.id = ?2", responsavelId, acesso.grupoId()).stream()
                 .map(PessoaMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -62,8 +67,8 @@ public class PessoaServiceImpl implements PessoaService {
             throw new IllegalArgumentException("Não é possível vincular uma pessoa como dependente dela mesma.");
         }
 
-        Pessoa responsavel = pessoaRepository.findById(dependenciaDTO.getResponsavelId());
-        Pessoa dependente = pessoaRepository.findById(dependenciaDTO.getDependenteId());
+        Pessoa responsavel = escopo.buscar(Pessoa.class, dependenciaDTO.getResponsavelId());
+        Pessoa dependente = escopo.buscar(Pessoa.class, dependenciaDTO.getDependenteId());
 
         if (responsavel == null || dependente == null) {
             throw new IllegalArgumentException("Responsável ou dependente não encontrados.");

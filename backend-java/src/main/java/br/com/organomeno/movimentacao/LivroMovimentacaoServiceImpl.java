@@ -125,14 +125,11 @@ public class LivroMovimentacaoServiceImpl implements LivroMovimentacaoService {
     }
     private void validarAcesso(LivroMovimentacao m) {
         Long grupo = m.getGrupoFamiliar() == null ? null : m.getGrupoFamiliar().getId();
-        if (grupo == null && m.getConta() != null && m.getConta().getGrupoFamiliar() != null) grupo = m.getConta().getGrupoFamiliar().getId();
-        if (grupo == null && m.getLancamento() != null) grupo = m.getLancamento().getGrupoFamiliar().getId();
-        if (grupo == null && m.getUsuarioCriador() != null) grupo = m.getUsuarioCriador().getGrupoFamiliar().getId();
         if (!acesso.grupoId().equals(grupo)) throw new jakarta.ws.rs.NotFoundException("Movimentação não encontrada.");
     }
     private void validarVinculos(LivroMovimentacao m) {
         if (!java.util.Set.of("ENTRADA", "SAIDA").contains(m.getTipoMovimentacao())) throw new IllegalArgumentException("Tipo deve ser ENTRADA ou SAIDA.");
-        if (m.getConta() != null && m.getConta().getGrupoFamiliar() != null && !acesso.grupoId().equals(m.getConta().getGrupoFamiliar().getId()))
+        if (m.getConta() != null && (m.getConta().getGrupoFamiliar() == null || !acesso.grupoId().equals(m.getConta().getGrupoFamiliar().getId())))
             throw new IllegalArgumentException("Conta não pertence ao grupo da sessão.");
         if (m.getLancamento() != null && !acesso.grupoId().equals(m.getLancamento().getGrupoFamiliar().getId()))
             throw new IllegalArgumentException("Lançamento não pertence ao grupo da sessão.");

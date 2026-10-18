@@ -14,6 +14,8 @@ import java.util.List;
 
 @ApplicationScoped
 public class ReceitasServiceImpl implements ReceitasService{
+    @Inject br.com.organomeno.seguranca.AcessoAtual acesso;
+    @Inject br.com.organomeno.seguranca.EscopoDados escopo;
 
     @Inject
     ReceitasRepository receitasRepository;
@@ -28,12 +30,12 @@ public class ReceitasServiceImpl implements ReceitasService{
 
     @Override
     public List<ReceitasDTO> buscarTodasAsReceitas() {
-        return receitasMapper.toDTOList(receitasRepository.findAll().stream().toList());
+        return receitasMapper.toDTOList(receitasRepository.list("grupoFamiliar.id", acesso.grupoId()));
     }
 
     @Override
     public ReceitasDTO buscarReceitaPorId(Integer id) {
-        Receitas receita = receitasRepository.findById(id);
+        Receitas receita = escopo.buscar(Receitas.class, id);
         if (receita == null) {
             throw new IllegalArgumentException("Receita não encontrada com o ID: " + id);
         }
@@ -44,9 +46,13 @@ public class ReceitasServiceImpl implements ReceitasService{
     @Transactional
     public Response inserirReceita(ReceitasDTO receitasDTO) {
         Receitas receita = receitasMapper.toEntity(receitasDTO);
-        if(receita.getFitId().equals(""))
+        receita.setId(null);
+        receita.setGrupoFamiliar(escopo.grupo());
+        receita.setIdOperador(Math.toIntExact(acesso.usuarioId()));
+        if("".equals(receita.getFitId()))
             receita.setFitId(null);
 
+        validarVinculos(receita);
         receitasRepository.persist(receita);
         receitasRepository.flush();
         ReceitasDTO criada = receitasMapper.toDTO(receita);
@@ -54,15 +60,17 @@ public class ReceitasServiceImpl implements ReceitasService{
     }
 
     @Override
-    public Response inserirNotaFiscal(ReceitasDTO receitasDTO) {
-        receitasRepository.persist(receitasMapper.toEntity(receitasDTO));
+    @Transactional
+    public Response inserirNotaFiscal(ReceitasDTO dto) {
+        Receitas registro = escopo.buscar(Receitas.class, dto.getId());
+        registro.setNotaFiscal(dto.getNotaFiscal() == null ? null : escopo.buscar(br.com.organomeno.notaFiscal.entity.NotaFiscal.class, dto.getNotaFiscal().getId()));
         return Response.ok().build();
     }
 
     @Override
     @Transactional
     public ReceitasDTO atualizarReceita(Integer id, ReceitasDTO receitasDTO) {
-        Receitas receita = receitasRepository.findById(id);
+        Receitas receita = escopo.buscar(Receitas.class, id);
 
         if (receita == null) {
             throw new IllegalArgumentException("Receita não encontrada com o ID: " + id);
@@ -80,10 +88,17 @@ public class ReceitasServiceImpl implements ReceitasService{
         if (receitasDTO.getFitId() != null) {
             receita.setFitId(receitasDTO.getFitId());
         }
-        if(receita.getFitId().equals(""))
+        if("".equals(receita.getFitId()))
             receita.setFitId(null);
+        validarVinculos(receita);
         receitasRepository.persist(receita);
         receitasRepository.flush();
         return receitasMapper.toDTO(receita);
+    }
+
+    private void validarVinculos(Receitas registro) {
+        if (registro.getIdConta() != null) escopo.buscar(br.com.organomeno.conta.Conta.class, registro.getIdConta().longValue());
+        if (registro.getIdCategoria() != null) escopo.buscar(br.com.organomeno.categoria.Categoria.class, registro.getIdCategoria().longValue());
+        if (registro.getNotaFiscal() != null) registro.setNotaFiscal(escopo.buscar(br.com.organomeno.notaFiscal.entity.NotaFiscal.class, registro.getNotaFiscal().getId()));
     }
 }
