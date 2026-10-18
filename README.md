@@ -179,13 +179,16 @@ O frontend chama `/api` na mesma origem. O Vite encaminha essas requisições ao
 ```bash
 cd backend-java
 
+# Copie .env.example para .env e preencha suas credenciais locais
+cp .env.example .env
+
 # Modo desenvolvimento (hot reload)
 ./mvnw compile quarkus:dev
 # API disponível em: http://localhost:9090
 # Dev UI: http://localhost:9090/q/dev
 ```
 
-Os perfis `dev`, `devspace` e `prod` usam o MariaDB configurado em `backend-java/src/main/resources/application.properties`, no banco `organomeno` em `localhost:3306`. O schema é atualizado sem recriar as tabelas. Apenas os testes usam H2 em memória. Para sobrescrever a conexão, use `QUARKUS_DATASOURCE_JDBC_URL`, `QUARKUS_DATASOURCE_USERNAME` e `QUARKUS_DATASOURCE_PASSWORD`.
+Os perfis `dev`, `devspace` e `prod` usam o MariaDB configurado pelas variáveis `DB_USERNAME`, `DB_PASSWORD` e `DB_JDBC_URL`. No desenvolvimento, elas podem ser definidas em `backend-java/.env` (ignorado pelo Git), usando `.env.example` como modelo. Execute os comandos do backend a partir da pasta `backend-java` para carregar esse arquivo. Em produção, forneça as variáveis pelo ambiente ou gerenciador de segredos. O schema é atualizado sem recriar as tabelas. Apenas os testes usam H2 em memória. Para sobrescrever a conexão, use `QUARKUS_DATASOURCE_JDBC_URL`, `QUARKUS_DATASOURCE_USERNAME` e `QUARKUS_DATASOURCE_PASSWORD`.
 
 ### Build para produção
 
@@ -293,3 +296,10 @@ Em `/categories`, a adição rápida e o formulário de edição permitem seleci
 ### Livro de Movimentação
 
 O menu **Livro de Movimentação** abre `/livro-movimentacao`, com os registros de `LIVRO_MOVIMENTACAO` consultados em `GET /api/movimentacoes/`. A tela permite pesquisar, filtrar por tipo, conta e período, atualizar a consulta e navegar em páginas de 20 registros. Os totais de entradas, saídas e resultado correspondem aos filtros selecionados. A consulta usa a permissão `lancamentos:ler` e limita os registros ao grupo da sessão; registros legados sem grupo explícito só são incluídos quando a origem permite identificar o grupo pela conta, lançamento ou usuário criador.
+
+
+### Dados privados e versionamento
+
+Não versione `.env`, chaves privadas, extratos OFX/QFX/QIF, backups, bases locais nem capturas com dados reais. Os arquivos `.env.example` devem conter somente exemplos. Variáveis `VITE_*` são incorporadas ao frontend e ficam públicas; chaves de serviços devem ser usadas no backend. Documentos e capturas privados removidos do índice permanecem no computador.
+
+Remover um arquivo do índice não apaga commits antigos. Caso credenciais tenham sido commitadas, troque-as; se já houve publicação de dados pessoais ou financeiros, também será necessário limpar o histórico e as cópias remotas de forma coordenada.

@@ -174,3 +174,51 @@ themes/default-bootstrap/modules/*/mails/*
 
 # Local development database
 /backend-java/data/
+
+# Credenciais e configuração privada (exemplos sem segredos são versionados)
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.local.properties
+*.local.yml
+*.local.yaml
+/.private/
+/secrets/
+credentials.json
+service-account*.json
+*.key
+*.pem
+.aws/
+.ssh/
+.my.cnf
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+
+# Extratos financeiros, bases locais e backups (preservar SQL de migração)
+*.ofx
+*.qfx
+*.qif
+*.sqlite
+*.sqlite3
+*.db
+*.mv.db
+*.dump
+*.sql.gz
+*.sql.zip
+backups/
+.local-backups/
+
+# Capturas financeiras pessoais e relatórios operacionais locais
+/Documentação/app/
+/Documentação/execucao-migracao-*.md
+/Documentação/Documento de Escopo de Projeto.docx
+/Documentação/Termo de Abertura do Projeto.docx
+
+# Metadados locais do sistema e IDE
+.DS_Store
+.idea/
