@@ -20,6 +20,7 @@ const VALID_SCREENS = new Set<Screen>([
   'account_security',
   'import_ofx',
   'forgot_password',
+  'reset_password',
   'ledger_book',
   'livro_movimentacao',
   'transaction_detail',

@@ -40,6 +40,7 @@ import { ExpenseList } from './components/ExpenseList';
 import { RegisterUser } from './components/RegisterUser';
 import { Login } from './components/Login';
 import { ForgotPassword } from './components/ForgotPassword';
+import { ResetPassword } from './components/ResetPassword';
 import { NavigateFn, Screen } from './types';
 import { pathToScreen, screenToPath } from './lib/routing';
 
@@ -58,7 +59,7 @@ export default function App() {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [, refreshSession] = useState(0);
-  const isAuthScreen = currentScreen === 'login' || currentScreen === 'register_user' || currentScreen === 'forgot_password';
+  const isAuthScreen = currentScreen === 'login' || currentScreen === 'register_user' || currentScreen === 'forgot_password' || currentScreen === 'reset_password';
 
   const navigateTo = useCallback<NavigateFn>((screen, query) => {
     setCurrentScreen(screen);
@@ -213,6 +214,8 @@ export default function App() {
         return <Login onNavigate={navigateTo} />;
       case 'forgot_password':
         return <ForgotPassword onNavigate={navigateTo} />;
+      case 'reset_password':
+        return <ResetPassword onNavigate={navigateTo} />;
       default:
         return <Dashboard />;
     }

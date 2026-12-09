@@ -461,13 +461,28 @@ export async function registrarUsuario(usuario: CadastroUsuarioDTO): Promise<{ i
 }
 
 export async function solicitarRecuperacaoSenha(email: string): Promise<{ mensagem: string }> {
-  const response = await apiFetch(`${API_BASE_URL}/auth/forgot-password?email=${encodeURIComponent(email)}`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/forgot-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
   });
 
   if (!response.ok) {
     throw new Error(await parseErrorResponse(response, 'Não foi possível solicitar a recuperação de senha.'));
+  }
+
+  return response.json();
+}
+
+export async function redefinirSenha(token: string, novaSenha: string): Promise<{ mensagem: string }> {
+  const response = await apiFetch(`${API_BASE_URL}/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, novaSenha }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseErrorResponse(response, 'Não foi possível redefinir a senha.'));
   }
 
   return response.json();

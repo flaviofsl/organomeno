@@ -6,13 +6,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
-import java.util.Base64;
 import java.util.Locale;
-import java.util.UUID;
 
 @ApplicationScoped
 public class AutenticacaoServiceImpl implements AutenticacaoService {
@@ -30,6 +25,11 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
 
     @Inject
     TokenRepository tokenRepository;
+
+    @Inject
+    EmailRecuperacaoSenha emailRecuperacao;
+
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
     @Override
     @Transactional
@@ -141,11 +141,18 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
             throw new IllegalArgumentException("Email e senha são obrigatórios.");
         }
 
-        Usuario usuario = usuarioRepository.findByEmail(dto.getEmail().toLowerCase().trim())
-                .orElseThrow(() -> new IllegalArgumentException("Credenciais inválidas."));
-
-        if (!usuario.getSenhaHash().equals(hashSenha(dto.getSenha()))) {
+        Usuario usuario = usuarioRepository.findByEmail(dto.getEmail().toLowerCase().trim()).orElse(null);
+        if (usuario == null) {
+            SenhaHasher.verificacaoFicticia(dto.getSenha());
             throw new IllegalArgumentException("Credenciais inválidas.");
+        }
+
+        if (!SenhaHasher.confere(dto.getSenha(), usuario.getSenhaHash())) {
+            throw new IllegalArgumentException("Credenciais inválidas.");
+        }
+        if (SenhaHasher.precisaAtualizar(usuario.getSenhaHash())) {
+            // Migra o hash antigo (SHA-256) para bcrypt no primeiro login bem-sucedido.
+            usuario.setSenhaHash(hashSenha(dto.getSenha()));
         }
 
         usuario.setUltimoAcesso(LocalDateTime.now());
@@ -169,15 +176,27 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
             throw new IllegalArgumentException("Email é obrigatório.");
         }
         // Não revelar se email existe ou não (segurança)
-        usuarioRepository.findByEmail(email.toLowerCase().trim()).ifPresent(usuario -> {
+        usuarioRepository.findByEmail(email.toLowerCase(Locale.ROOT).trim())
+                .filter(u -> Boolean.TRUE.equals(u.getAtivo()) && "ATIVO".equals(u.getStatus()))
+                .ifPresent(usuario -> {
+            // Invalida pedidos anteriores ainda abertos deste usuário.
+            tokenRepository.update("usado = true where usuario.id = ?1 and usado = false", usuario.getId());
+            String tokenPlano = gerarTokenRecuperacao();
             TokenRecuperacaoSenha token = new TokenRecuperacaoSenha();
             token.setUsuario(usuario);
-            token.setToken(UUID.randomUUID().toString());
+            // Só o hash vai para o banco: um vazamento da tabela não permite redefinir senhas.
+            token.setToken(br.com.organomeno.seguranca.SessaoService.hash(tokenPlano));
             token.setDataExpiracao(LocalDateTime.now().plusHours(2));
             token.setUsado(false);
             tokenRepository.persist(token);
-            // TODO: enviar email com link de recuperação
+            emailRecuperacao.enviar(usuario, tokenPlano);
         });
+    }
+
+    private static String gerarTokenRecuperacao() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     @Override
@@ -187,7 +206,10 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
             throw new IllegalArgumentException("Nova senha deve ter no mínimo 6 caracteres.");
         }
 
-        TokenRecuperacaoSenha token = tokenRepository.findByToken(tokenStr)
+        if (tokenStr == null || tokenStr.isBlank()) {
+            throw new IllegalArgumentException("Token inválido ou expirado.");
+        }
+        TokenRecuperacaoSenha token = tokenRepository.findByToken(br.com.organomeno.seguranca.SessaoService.hash(tokenStr.trim()))
                 .orElseThrow(() -> new IllegalArgumentException("Token inválido ou expirado."));
 
         if (!token.isValido()) {
@@ -264,8 +286,7 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
         String email = dto.email().trim().toLowerCase(Locale.ROOT);
         boolean alterarSenha = dto.novaSenha() != null && !dto.novaSenha().isEmpty();
         if (!email.equals(usuario.getEmail()) || alterarSenha) {
-            if (dto.senhaAtual() == null || !java.security.MessageDigest.isEqual(
-                    hashSenha(dto.senhaAtual()).getBytes(StandardCharsets.UTF_8), usuario.getSenhaHash().getBytes(StandardCharsets.UTF_8))) {
+            if (!SenhaHasher.confere(dto.senhaAtual(), usuario.getSenhaHash())) {
                 throw new IllegalArgumentException("Senha atual incorreta.");
             }
         }
@@ -307,12 +328,6 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
     }
 
     private String hashSenha(String senha) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(senha.getBytes(StandardCharsets.UTF_8));
-            return Base64.getEncoder().encodeToString(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException("Erro ao processar senha.", e);
-        }
+        return SenhaHasher.gerar(senha);
     }
 }

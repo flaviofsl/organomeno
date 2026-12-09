@@ -39,8 +39,14 @@ public class AutenticacaoRest {
 
     @POST
     @Path("/forgot-password")
-    public Response solicitarRecuperacao(@QueryParam("email") String email) {
-        autenticacaoService.solicitarRecuperacaoSenha(email);
+    public Response solicitarRecuperacao(@QueryParam("email") String emailQuery, java.util.Map<String, String> corpo) {
+        // O e-mail vem no corpo (preferido, não fica em logs de acesso); a query é mantida por compatibilidade.
+        String email = corpo != null && corpo.get("email") != null ? corpo.get("email") : emailQuery;
+        try {
+            autenticacaoService.solicitarRecuperacaoSenha(email);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(new ErroDTO(e.getMessage())).build();
+        }
         return Response.ok(new ErroDTO("Se o email estiver cadastrado, você receberá as instruções.")).build();
     }
 
