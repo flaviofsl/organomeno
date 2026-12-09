@@ -26,6 +26,7 @@ const grupos: Record<string, string[]> = {
 const escrita = new Set(['user_form', 'account_form', 'register_account', 'category_form', 'register_category', 'register', 'register_income', 'register_expense', 'maintain_transaction', 'transfer_form', 'add_family_member']);
 export function podeAcessarTela(screen: Screen): boolean {
   if (screen === 'account_settings' || screen === 'account_security') return !!sessaoAtual();
+  if (screen === 'platform_admin') return sessaoAtual()?.superAdmin === true;
   const modulo = Object.entries(grupos).find(([, screens]) => screens.includes(screen))?.[0];
   return !!modulo && pode(`${modulo}:${escrita.has(screen) ? 'escrever' : 'ler'}`);
 }

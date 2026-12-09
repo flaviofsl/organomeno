@@ -13,6 +13,9 @@ public class AcessoAtual {
     private Long usuarioId;
     private Long grupoId;
     private String tokenHash;
+    private boolean superAdmin;
+    public void definirSuperAdmin(boolean superAdmin) { this.superAdmin = superAdmin; }
+    public boolean superAdmin() { usuarioId(); return superAdmin; }
     public void definir(Long usuarioId, Long grupoId, String tokenHash) {
         this.usuarioId = usuarioId;
         this.grupoId = grupoId;

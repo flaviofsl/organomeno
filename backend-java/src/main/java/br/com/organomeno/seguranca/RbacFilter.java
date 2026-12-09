@@ -34,6 +34,12 @@ public class RbacFilter implements ContainerRequestFilter {
         if (usuario == null) { negar(request, 401, "Sessão inválida ou expirada. Entre novamente."); return; }
         acesso.definir(usuario.getId(), usuario.getGrupoFamiliar().getId(), SessaoService.hash(token));
         acesso.definirPermissoes(usuario.getPerfil().getPermissoes());
+        acesso.definirSuperAdmin(Boolean.TRUE.equals(usuario.getSuperAdmin()));
+        // Área da plataforma: exige super admin; não depende dos perfis da família.
+        if (path.equals("admin") || path.startsWith("admin/")) {
+            if (!Boolean.TRUE.equals(usuario.getSuperAdmin())) negar(request, 403, "Acesso restrito à administração da plataforma.");
+            return;
+        }
         if ((Set.of("GET", "PUT").contains(method) && "auth/me".equals(path)) || ("POST".equals(method) && "auth/logout".equals(path))) return;
         String recurso = RECURSOS.get(path.split("/")[0]);
         String permissao = recurso == null ? null : recurso + (Set.of("GET", "HEAD").contains(method) ? ":ler" : ":escrever");

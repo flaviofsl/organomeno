@@ -433,6 +433,7 @@ export interface TokenAcessoDTO {
     ultimoAcesso: string;
     idGrupoFamiliar: number;
     nomeGrupoFamiliar: string;
+    superAdmin?: boolean;
   };
 }
 
@@ -710,3 +711,77 @@ export interface LivroMovimentacao {
   dataCadastro?: string;
 }
 export const listarLivroMovimentacao = () => jsonApi<LivroMovimentacao[]>('/movimentacoes/');
+
+// ---- Administração da plataforma (somente super admin) ----
+
+export interface FamiliaPlataforma {
+  id: number;
+  nome: string;
+  plano?: string | null;
+  ativo: boolean;
+  dataCriacao: string;
+  usuarios: number;
+  contas: number;
+  lancamentos: number;
+  ultimoAcesso?: string | null;
+  administradores: string[];
+}
+
+export interface UsuarioPlataforma {
+  id: number;
+  nome: string;
+  email: string;
+  perfil: string;
+  status: string;
+  ativo: boolean;
+  superAdmin: boolean;
+  dataCriacao: string;
+  ultimoAcesso?: string | null;
+}
+
+export async function listarFamiliasPlataforma(): Promise<FamiliaPlataforma[]> {
+  const response = await apiFetch(`${API_BASE_URL}/admin/familias`);
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Não foi possível carregar as famílias.'));
+  return response.json();
+}
+
+export async function listarUsuariosFamiliaPlataforma(idFamilia: number): Promise<UsuarioPlataforma[]> {
+  const response = await apiFetch(`${API_BASE_URL}/admin/familias/${idFamilia}/usuarios`);
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Não foi possível carregar os usuários da família.'));
+  return response.json();
+}
+
+export async function alterarStatusFamiliaPlataforma(idFamilia: number, ativo: boolean): Promise<void> {
+  const response = await apiFetch(`${API_BASE_URL}/admin/familias/${idFamilia}/status`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ativo }),
+  });
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Não foi possível alterar a família.'));
+}
+
+export async function alterarStatusUsuarioPlataforma(idUsuario: number, ativo: boolean): Promise<UsuarioPlataforma> {
+  const response = await apiFetch(`${API_BASE_URL}/admin/usuarios/${idUsuario}/status`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ativo }),
+  });
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Não foi possível alterar o usuário.'));
+  return response.json();
+}
+
+export async function alterarSuperAdminPlataforma(idUsuario: number, superAdmin: boolean): Promise<UsuarioPlataforma> {
+  const response = await apiFetch(`${API_BASE_URL}/admin/usuarios/${idUsuario}/super-admin`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ superAdmin }),
+  });
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Não foi possível alterar o acesso de administrador.'));
+  return response.json();
+}
+
+export async function enviarRecuperacaoSenhaPlataforma(idUsuario: number): Promise<{ mensagem: string }> {
+  const response = await apiFetch(`${API_BASE_URL}/admin/usuarios/${idUsuario}/recuperacao-senha`, { method: 'POST' });
+  if (!response.ok) throw new Error(await parseErrorResponse(response, 'Não foi possível enviar a redefinição de senha.'));
+  return response.json();
+}

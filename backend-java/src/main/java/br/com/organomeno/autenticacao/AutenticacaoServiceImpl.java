@@ -166,7 +166,7 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
         if (!usuario.getPerfil().isAtivo()) throw new IllegalArgumentException("Perfil de acesso inativo.");
         String token = sessoes.criar(usuario);
 
-        return new TokenAcessoDTO(token, toDTO(usuario));
+        return new TokenAcessoDTO(token, toDTOProprio(usuario));
     }
 
     @Override
@@ -271,7 +271,7 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
 
     @Override
     @Transactional
-    public UsuarioDTO usuarioAtual() { return toDTO(usuarioDoGrupo(acesso.usuarioId())); }
+    public UsuarioDTO usuarioAtual() { return toDTOProprio(usuarioDoGrupo(acesso.usuarioId())); }
 
     @Override
     @Transactional
@@ -303,6 +303,12 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
         usuario.setEmail(email);
         usuarioRepository.flush();
         return toDTO(usuario);
+    }
+
+    private UsuarioDTO toDTOProprio(Usuario u) {
+        UsuarioDTO dto = toDTO(u);
+        dto.setSuperAdmin(Boolean.TRUE.equals(u.getSuperAdmin()));
+        return dto;
     }
 
     private UsuarioDTO toDTO(Usuario u) {

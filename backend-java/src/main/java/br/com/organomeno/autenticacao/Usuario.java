@@ -69,6 +69,13 @@ public class Usuario extends PanacheEntityBase {
     @Column(name = "ATIVO", nullable = false)
     private Boolean ativo = true;
 
+    /**
+     * Administrador da plataforma: vê e suspende famílias e usuários de todas as famílias.
+     * Nunca é definido por dados enviados pelo cliente; o primeiro é promovido direto no banco.
+     */
+    @Column(name = "SUPER_ADMIN", nullable = false)
+    private Boolean superAdmin = false;
+
     @PrePersist
     public void prePersist() {
         if (dataCriacao == null) {
@@ -82,6 +89,9 @@ public class Usuario extends PanacheEntityBase {
         }
         if (status == null) {
             status = "ATIVO";
+        }
+        if (superAdmin == null) {
+            superAdmin = false;
         }
     }
 }

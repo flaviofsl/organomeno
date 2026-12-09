@@ -13,6 +13,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Building2,
   Briefcase,
   Users2,
   Shield,
@@ -62,6 +63,7 @@ export function Sidebar({ currentScreen, onScreenChange, onLogout }: SidebarProp
     { id: 'import_ofx', label: 'Importar OFX', icon: FileDown },
     { id: 'notification_settings', label: 'Notificações', icon: Bell },
     { id: 'general_settings', label: 'Configurações', icon: Settings2 },
+    { id: 'platform_admin', label: 'Administração da plataforma', icon: Building2 },
   ];
 
   const activeScreen = currentScreen === 'user_form' ? 'user_list' : currentScreen;

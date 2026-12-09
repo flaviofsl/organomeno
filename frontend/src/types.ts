@@ -64,6 +64,7 @@ export type Screen =
   | 'import_ofx'
   | 'forgot_password'
   | 'reset_password'
+  | 'platform_admin'
   | 'ledger_book'
   | 'livro_movimentacao'
   | 'transaction_detail'

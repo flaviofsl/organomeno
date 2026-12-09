@@ -41,6 +41,7 @@ import { RegisterUser } from './components/RegisterUser';
 import { Login } from './components/Login';
 import { ForgotPassword } from './components/ForgotPassword';
 import { ResetPassword } from './components/ResetPassword';
+import { PlatformAdmin } from './components/PlatformAdmin';
 import { NavigateFn, Screen } from './types';
 import { pathToScreen, screenToPath } from './lib/routing';
 
@@ -214,6 +215,8 @@ export default function App() {
         return <Login onNavigate={navigateTo} />;
       case 'forgot_password':
         return <ForgotPassword onNavigate={navigateTo} />;
+      case 'platform_admin':
+        return <PlatformAdmin />;
       case 'reset_password':
         return <ResetPassword onNavigate={navigateTo} />;
       default:

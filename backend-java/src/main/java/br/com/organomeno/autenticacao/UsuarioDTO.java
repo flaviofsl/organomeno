@@ -23,6 +23,11 @@ public class UsuarioDTO {
     private LocalDateTime dataCriacao;
     private LocalDateTime ultimoAcesso;
     private Boolean ativo;
+    /** Só preenchido para o próprio usuário logado (login e /auth/me). */
+    private Boolean superAdmin;
+
+    public Boolean getSuperAdmin() { return superAdmin; }
+    public void setSuperAdmin(Boolean superAdmin) { this.superAdmin = superAdmin; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
